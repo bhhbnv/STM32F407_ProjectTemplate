@@ -9,12 +9,6 @@
         }
     ],
     "settings": {
-        "stm32cube-ide-clangd.enable": false,
-        "cmake.configureOnOpen": false,
-        "cmake.configureOnEdit": false,
-        "cmake.automaticReconfigure": false,
-        "cmake.autoSelectActiveFolder": false,
-        "cmake.showConfigureWithDebuggerNotification": false,
         "C_Cpp.intelliSenseEngine": "default"
     },
     "extensions": {}

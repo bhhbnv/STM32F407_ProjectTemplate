@@ -1,6 +1,0 @@
-{
-    "cmake.sourceDirectory": "${workspaceFolder}",
-    "cmake.configureOnOpen": false,
-    "cmake.autoDetectSourceDirectory": false,
-    "cmake.ignoreCMakeListsMissing": true
-}
