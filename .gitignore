@@ -1,0 +1,35 @@
+# ---- 构建产物 ----
+build/
+**/build/
+Objects/
+Listings/
+**/Objects/
+**/Listings/
+*.o
+*.d
+*.crf
+*.axf
+*.elf
+*.bin
+*.hex
+*.map
+*.lst
+*.lnp
+*.dep
+*.iex
+*.htm
+*.lib
+*.bak
+
+# ---- EIDE / Keil 的 pack 缓存和用户布局文件（可重新生成，不进仓库） ----
+**/.pack/
+**/.cmsis/
+**/.eide/log/
+**/.eide.usr.ctx.json
+*.uvguix.*
+
+# ---- 编辑器/系统杂项 ----
+.DS_Store
+Thumbs.db
+*.swp
+*~
