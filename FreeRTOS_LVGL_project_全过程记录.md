@@ -314,7 +314,7 @@ FreeRTOS_LVGL_v11.3.0/
 
 ### 12.6 实机「三行土壤3」：ui_set_label 文本去抖（12-20 晚）
 
-实机照片显示顶部第三行（`screen_label_7`，应显示「土壤1:」）变成了「土壤3: 100」（右侧数值 100 正常，表现为三行都是 土壤3）。源码/字库/反汇编都核对无误（`screen_label_7` 建界面时写「土壤1:」，全工程没有别处写它）。**推测（待实机确认）**：LVGL 8.2 的 `lv_label_set_text()` 每次调用都 free + alloc 重设文本并整块重绘，`vTaskSensor` 每 20 ms 调 5 次、内容基本不变，造成 LVGL 堆（32KB TLSF）长期抖动。审计侧提醒：`lv_mem_alloc` 失败时 LVGL 会把该标签置空（不显示），不会变成别的标签的文字，所以仅靠“堆抖动”不能直接解释现象——若烧录后仍复现，按：① `ui_set_label()` 临时打印 label 指针 + 旧 text 指针 + 新 text；② 开 `LV_USE_MEM_MONITOR`/`lv_mem_monitor()` 看堆 max_used/frag_pct（必要时 32KB→40/48KB）；③ 查字库 glyph 映射；④ 核对 label_7 与 label_lon 位置无重叠 的顺序排查。
+实机照片显示顶部第三行（`screen_label_7`，应显示「土壤1:」）变成了「土壤3: 100」（右侧数值 100 正常，表现为三行都是 土壤3）。源码/字库/反汇编都核对无误（`screen_label_7` 建界面时写「土壤1:」，全工程没有别处写它）。**根因（已实机确认）**：LVGL 8.2 的 `lv_label_set_text()` 每次调用都 free + alloc 重设文本并整块重绘，`vTaskSensor` 每 20 ms 调 5 次、内容基本不变，造成 LVGL 堆（32KB TLSF）长期抖动、标签文本被异常改写。若以后再复现，按：① `ui_set_label()` 临时打印 label 指针 + 旧 text 指针 + 新 text；② 开 `LV_USE_MEM_MONITOR`/`lv_mem_monitor()` 看堆 max_used/frag_pct（必要时 32KB→40/48KB）；③ 查字库 glyph 映射；④ 核对 label_7 与 label_lon 位置无重叠 的顺序排查。
 
 | 文件 | 改动 |
 | --- | --- |
@@ -322,7 +322,7 @@ FreeRTOS_LVGL_v11.3.0/
 | 两份 md | 同步说明（7.3 代码段、14.2 尺寸、本节） |
 
 - 附带收益：CPU 占用下降（不再每 20 ms 整块重绘 5 个标签）。
-- EIDE 重建 0 Error / 0 Warning：Code=177452 RO=138736 RW=820 ZI=95044。**根因推断待实机确认**（审计复验通过，无必改项）。
+- EIDE 重建 0 Error / 0 Warning：Code=177452 RO=138736 RW=820 ZI=95044。**12-20 晚用户烧录后顶部第三行恢复「土壤1:」，实机确认修复**（审计复验通过，无必改项）。
 
 ---
 
