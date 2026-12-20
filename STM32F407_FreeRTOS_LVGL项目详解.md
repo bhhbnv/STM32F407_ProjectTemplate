@@ -1,7 +1,7 @@
 # STM32F407 FreeRTOS + LVGL 综合项目详解
 
 > 分析对象：`C:\Users\PaleYonder\Desktop\FreeRTOS_LVGL_v11.3.0\STM32F407_ProjectTemplate`（12-17 前原名 `FreeRTOS &LVGL_project 升级V11.3.0`）
-> 初稿：2026-12-13；最后更新：**2026-12-20（审计整改）**
+> 初稿：2026-12-13；最后更新：**2026-12-20（审计整改 + 界面修复 / ESP32 模式开关）**
 > 文档定位：当前实现的说明书；按会话的变更时间线见同目录《FreeRTOS_LVGL_project_全过程记录.md》
 
 ---
@@ -62,7 +62,7 @@
 | 执行器 | 继电器×5（PD0/PD1/PD3/PD4/PD5，低电平触发） |
 | 通信 | USART1 调试（PA9/PA10）、UART5 ESP32 网关（PC12/PD2）、USART3 GPS（PB10/PB11） |
 | 当前编译状态 | 0 Error / 0 Warning |
-| 固件占用（2026-12-20） | Code 176,744 B + RO 138,024 B ≈ 307.4 KB Flash；RW 824 B + ZI 95,040 B ≈ 93.6 KB RAM |
+| 固件占用（2026-12-20） | Code 177,436 B + RO 138,732 B ≈ 308.8 KB Flash；RW 824 B + ZI 95,048 B ≈ 93.6 KB RAM |
 | 构建时间 | 2026-12-20（`Objects/Project.hex`、`build/LVGL/Project.hex`） |
 
 ---
@@ -78,7 +78,7 @@ FreeRTOS_LVGL_v11.3.0/
     ├── STM32F407_FreeRTOS_LVGL项目详解.md
     ├── User/
     │   ├── main.c                    # 15 行入口：APP_Init() + while(1)
-    │   └── my_chinese_font.c         # 约 725 KB 自定义中文点阵字库（12-17 重生成，含 土壤体）
+    │   └── my_chinese_font.c         # 约 729 KB 自定义中文点阵字库（12-20 重生成，含 卫响云）
     ├── APP/                          # 应用层
     │   ├── APP.c / APP.h             # 全局初始化、lv_ui 实例、lcd_state；公共头文件
     │   ├── freertos_app.c/.h         # 5 个 RTOS 任务、共享变量、ui_set_label()
@@ -136,7 +136,7 @@ FreeRTOS_LVGL_v11.3.0/
 | UI 生成 | NXP GUI Guider | 生成 `gui_guider` / `setup_scr_screen` / `events_init` |
 | 编译器 | ARMCC | V5.06 update 7（AC5），C99，优化等级 -O3 |
 | 工程 | Keil MDK | 5.43，器件包 STM32F4xx_DFP 2.17.1 |
-| 字体 | `my_chinese_font.c` | 自定义中文点阵字库（约 725 KB 源码，12-17 用 lv_font_conv 重生成） |
+| 字体 | `my_chinese_font.c` | 自定义中文点阵字库（约 729 KB 源码，12-20 用 lv_font_conv 重生成，555 字形） |
 
 ---
 
@@ -255,6 +255,7 @@ static uint8_t ui_set_label(lv_obj_t *label, const char *text)
 - `ui_ready`：`setup_ui()` 完成后才置 1，防止在控件创建前访问空指针。
 - `lcd_state`：1 亮屏 / 0 息屏；息屏时数据任务不持锁、不刷屏，UI 任务也不跑 `lv_timer_handler()`。
 - `update_esp_link_label()`：按 `Uplink_GetLinkState()` 的状态变化刷 `screen_label_esp`（息屏时保持待更新，亮屏后补刷）。
+- `update_esp_mode_ui()`：按 0x84 里的 `mode`（`Downlink_GetEspMode()`）设置 `screen_sw_mode` 选中状态并刷 `screen_label_mode`（AI / 云端），用 `ui_set_switch()` 程序改开关状态（不触发 VALUE_CHANGED）。
 
 ---
 
@@ -287,7 +288,9 @@ static uint8_t ui_set_label(lv_obj_t *label, const char *text)
 | 中部 | `screen_label_speed/date` | (4,94)(4,112) | 显示 人体1 / 人体2（0/1） |
 | 中部 | `screen_label_time` | (4,130) | GPS 时间；无数据时「状态: 模块无响应」 |
 | 中部 | `screen_label_gps/bds/glo/gal/sats` | y=146~210 | 四大卫星系统颗数 + 总数 |
-| 中下 | `screen_label_esp` | (4,230)，200×18 | 「ESP32: 未连接 / 连接正常 / 连接断开」（12-19 新增） |
+| 中下 | `screen_label_esp` | (4,230)，130×18 | 「ESP32: 未连接 / 连接正常 / 连接断开」（12-19 新增；12-20 加宽给模式控件让位） |
+| 中下 | `screen_label_mode` | (132,230)，48×18 | ESP32 模式标签：「云端」/「AI」（12-20 新增） |
+| 中下 | `screen_sw_mode` | (188,229)，45×20 | ESP32 模式开关：检查=AI，未检查=云端（12-20 新增） |
 | 底部 | `screen_sw_1/2/3/4` | y=253，x=10/67/124/181 | 4 个开关，控制继电器1~4（开=吸合 / 关=释放） |
 | 底部 | `screen_label_1/2/3/4` | y=283，58×17，x=4/61/118/175 | 「继电器1~4」，字体 `my_chinese_font` |
 | 右侧 | `screen_slider_1` | (215,40)，6×170 | 背光滑块，范围 50~1000，默认 500 |
@@ -295,7 +298,9 @@ static uint8_t ui_set_label(lv_obj_t *label, const char *text)
 - 中部 4 个标签沿用 GPS 预留控件名（lat/lon/speed/date），实际显示土壤2/土壤3/人体1/人体2；`vTaskGPS` 不再写这 4 个标签。
 - `screen_sw_3/4`、`screen_label_3/4` 的创建块在 12-20 审计中整理为 1→2→3→4 顺序（参数未变）。
 - 底部 4 个开关**只控制继电器1~4**，不再控制 LED；继电器5 只能经下行帧 0x81（ch=5 或 ch=0）控制。
-- 所有中文/℃ 标签统一使用内嵌字库 `my_chinese_font`（字库缺「已/等」字形，在线状态写作「连接正常」）。
+- 所有中文/℃ 标签统一使用内嵌字库 `my_chinese_font`。
+- 12-20：`screen_sw_mode` 切换 ESP32 运行模式（开=AI、关=云端），事件里只调用 `Uplink_RequestModeSet()`，由 `vTaskWifi` 发 0x05 帧；界面状态由 0x84 的 `mode` 字段经 `update_esp_mode_ui()` 同步（开关位置 + 标签文字）。
+- 12-20：LVGL 性能监控（33 FPS / 50% CPU 小窗）通过 `lv_conf.h` 的 `LV_USE_PERF_MONITOR_POS = LV_ALIGN_TOP_RIGHT` 移到右上角，不再遮挡底部「继电器4」标签。
 
 ### 8.3 事件绑定（`events_init.c`）
 
@@ -305,13 +310,14 @@ static uint8_t ui_set_label(lv_obj_t *label, const char *text)
 | `screen_sw_2` | 同上 | ON→`On(1)`、OFF→`Off(1)`（继电器2） |
 | `screen_sw_3` | 同上 | ON→`On(2)`、OFF→`Off(2)`（继电器3） |
 | `screen_sw_4` | 同上 | ON→`On(3)`、OFF→`Off(3)`（继电器4） |
+| `screen_sw_mode` | 同上 | ON→`Uplink_RequestModeSet(1)`（AI）、OFF→`Uplink_RequestModeSet(0)`（云端） |
 | `screen_slider_1` | 同上 | `LCD_SetBrightness(value)` |
 
 绑定函数是 `events_init_screen(ui)`（在 `setup_scr_screen()` 末尾调用）；`events_init(ui)` 为空函数，是 GUI Guider 框架的保留入口。
 
 ### 8.4 中文字体
 
-`User/my_chinese_font.c` 约 725 KB，是 RO 数据的主要来源之一。12-17 因显示「土壤」「人体」，用 `lv_font_conv 1.5.3` + `simhei.ttf` 按原参数（16 px、bpp8、no-compress）重生成（符号表 = 原表 + 土壤体），文件由 795,154 → 724,978 字节。
+`User/my_chinese_font.c` 约 729 KB（555 个字形），是 RO 数据的主要来源之一。12-17 因显示「土壤」「人体」，用 `lv_font_conv 1.5.3` + `simhei.ttf` 按原参数（16 px、bpp8、no-compress）重生成（符号表 = 原表 + 土壤体），文件由 795,154 → 724,978 字节。12-20 因屏幕「状态: 模块无响应」的「响」和「总计卫星数」的「卫」缺字，再次重生成（符号表 + 卫响云，新增模式标签用的「云端」），文件为 729,331 字节。
 
 ---
 
@@ -471,10 +477,11 @@ static uint8_t ui_set_label(lv_obj_t *label, const char *text)
 | `0x02` | STM32→ESP32 | 心跳/状态 | 每 10 s：`{"state":1,"relay":位图,"fw":"1.0.0","uptime":秒}`；ESP32 必须回 0x84 |
 | `0x03` | STM32→ESP32 | 指令应答 | `{"cmd_id":"...","result":0}`（seq 沿用指令帧） |
 | `0x04` | STM32→ESP32 | 执行结果 | `{"ts":..,"cmd_id":..,"ch":..,"action":"..","result":0,"state":..}` |
+| `0x05` | STM32→ESP32 | 模式设置 | `{"mode":0\|1}`（0=cloud 1=ai，12-20 新增）：ESP32 调 `gw_mode_set()` 切模式并写 NVS；由屏幕 `screen_sw_mode` 触发 |
 | `0x81` | ESP32→STM32 | 执行器指令 | `{"cmd_id":"..","ch":1~5 或 0=全部,"action":"on/off/toggle","duration_ms":0}` |
 | `0x82` | ESP32→STM32 | 时间同步 | `{"ts":Unix秒}`，校准 `Uplink_GetTime()`（未同步时 ts=0） |
 | `0x83` | ESP32→STM32 | 配置下发 | `{"report_ms":..,"heartbeat_ms":..}`，限幅后生效，回 ACK |
-| `0x84` | ESP32→STM32 | 心跳应答 | 仅刷新链路保活 |
+| `0x84` | ESP32→STM32 | 心跳应答 | `{"online":N,"mode":0\|1}`：刷新链路保活；`mode` 同步屏幕模式开关/标签（12-20 加） |
 
 - **0x01 载荷示例**：
 
@@ -486,10 +493,10 @@ static uint8_t ui_set_label(lv_obj_t *label, const char *text)
 - **链路状态**：收到任意有效帧调用 `Uplink_NotifyRx()`；连续 3 个心跳周期（默认 30 s）无有效帧判离线。`Uplink_GetLinkState()` 返回 0 未连接 / 1 连接正常 / 2 连接断开，`vTaskWifi` 状态变化时刷 `screen_label_esp`。
 - **模块划分**：
   - `bsp/BSP_wifi_uart/`：`WifiUart_CRC16 / BuildFrame / SendFrame / Feed`（字节流状态机，可跨分片拼帧，异常字节自动重同步）；
-  - `APP/app_uplink.c/.h`：传感器/心跳组帧、周期与变化上报、时间基准、ACK/执行结果、`Uplink_GetRelayBitmap()`；
-  - `APP/app_downlink.c/.h`：0x81/0x82/0x83/0x84 处理、最简 JSON 字段扫描、duration 定时；
-  - `freertos_app.c` 的 `vTaskWifi`：收字节 → `WifiUart_Feed` → `Downlink_Process/Uplink_Process` → 刷 ESP32 状态标签 → UART1 每秒调试行。
-- **ESP32 侧工程**：`..\ESP32-S3N16R8\`（ESP-IDF v5.3.6，含 `gw_link`/`gw_protocol`/`gw_cloud`/`gw_ai`/`gw_mode` 等）；接线：ESP32 GPIO18(RX)←PC12、GPIO17(TX)→PD2、共地。
+  - `APP/app_uplink.c/.h`：传感器/心跳组帧、周期与变化上报、时间基准、ACK/执行结果、`Uplink_GetRelayBitmap()`、`Uplink_RequestModeSet()`（0x05 请求，`Uplink_Process` 发出）；
+  - `APP/app_downlink.c/.h`：0x81/0x82/0x83/0x84 处理（0x84 解析 `mode` → `Downlink_GetEspMode()`）、最简 JSON 字段扫描、duration 定时；
+  - `freertos_app.c` 的 `vTaskWifi`：收字节 → `WifiUart_Feed` → `Downlink_Process/Uplink_Process` → 刷 ESP32 状态标签与模式开关标签 → UART1 每秒调试行。
+- **ESP32 侧工程**：`..\ESP32-S3N16R8\`（ESP-IDF v5.3.6，含 `gw_link`/`gw_protocol`/`gw_cloud`/`gw_ai`/`gw_mode` 等）；接线：ESP32 GPIO18(RX)←PC12、GPIO17(TX)→PD2、共地。12-20 ESP32 侧已实现 0x05 处理（`handle_mode_set` → `gw_mode_set`）与 0x84 的 `mode` 字段。
 
 ### 10.11 GPS（`bsp_gps.c/.h`、`app_gps.h`）
 
@@ -575,11 +582,11 @@ static uint8_t ui_set_label(lv_obj_t *label, const char *text)
 ```text
 Toolchain:  MDK-ARM Plus  Version: 5.43.0.0
 C Compiler: Armcc.exe V5.06 update 7 (build 960)
-Program Size: Code=176744  RO-data=138024  RW-data=824  ZI-data=95040
+Program Size: Code=177436  RO-data=138732  RW-data=824  ZI-data=95048
 ".\Objects\Project.axf" - 0 Error(s), 0 Warning(s).
 ```
 
-EIDE 全量重建结果：Code=176744 RO-data=138020 RW-data=820 ZI-data=95036（同一源码，链接器统计略有差异）。
+EIDE 全量重建结果：Code=177436 RO-data=138736 RW-data=820 ZI-data=95044（同一源码，链接器统计略有差异）。
 
 | 区域 | 占用 | 容量 |
 |---|---|---|
@@ -644,6 +651,13 @@ EIDE 全量重建结果：Code=176744 RO-data=138020 RW-data=820 ZI-data=95036�
 ### 15.9 12-20 审计整改记录
 
 已清理：`setup_scr_screen.c` 误写字体行与占位注释、`vTaskGPS` 死代码、重复的 `relay_bitmap()` 与重复的 UI 加锁块（合并为 `Uplink_GetRelayBitmap()` / `ui_set_label()`）、无调用的 `Uplink_IsOnline()`、`BSP_relay.h` 无实现的声明、`BSP_SoilHumidity.h` 未用宏、`BSP_light` 构建项；emoji 与口语化注释已规范化。行为（引脚/协议/UI 参数）未改。
+
+### 15.10 12-20 界面修复与 ESP32 模式开关
+
+- **缺字修复**：字库原本没有「响」「卫」，屏幕显示成「状态: 模块无应」「总计星数: 0 颗」。用 `lv_font_conv 1.5.3` 重生成 `User/my_chinese_font.c`（符号表 + 卫响云，555 字形，729,331 字节）。
+- **FPS 遮挡**：LVGL 性能监控默认在右下角（`LV_ALIGN_BOTTOM_RIGHT`），盖住了「继电器4」标签；`lv_conf.h` 增加 `LV_USE_PERF_MONITOR_POS = LV_ALIGN_TOP_RIGHT`。
+- **模式开关**：新增 `screen_sw_mode`（(188,229)，45×20）与 `screen_label_mode`（(132,230)，48×18，显示「云端」/「AI」）；开关事件调 `Uplink_RequestModeSet()`，`vTaskWifi` 发 0x05 帧；`app_downlink` 从 0x84 的 `mode` 字段取 ESP32 当前模式，`update_esp_mode_ui()` 同步开关与标签。`screen_label_esp` 宽度 200→130 让位。
+- **顶部数值 00.0 / 000 / 100**：属硬件/标定问题（DHT11 读不到、土壤探头未接或未按 `SoilRaw` 标定），非界面 bug；看 UART1 的 `[DHT11] err=N raw=...` 与 `SoilRaw:a,b,c` 继续查。
 
 ---
 

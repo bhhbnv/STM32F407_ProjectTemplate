@@ -1,6 +1,6 @@
 # FreeRTOS & LVGL_project 升级V11.3.0 —— 项目全过程记录
 
-> 最后更新：2026-12-20（审计整改）
+> 最后更新：2026-12-20（审计整改 + 界面修复 / ESP32 模式开关）
 > 项目路径：`C:\Users\PaleYonder\Desktop\FreeRTOS_LVGL_v11.3.0`（12-17 由原名 `FreeRTOS &LVGL_project 升级V11.3.0` 改名）
 > 文档定位：按会话记录变更时间线（结论为主）；当前实现细节见同目录《STM32F407_FreeRTOS_LVGL项目详解.md》
 > 说明：文中时间均为北京时间（UTC+8）
@@ -43,7 +43,7 @@
 | 通信 | USART1 调试口（PA9/PA10，115200）、USART3 GPS（PB10/PB11，9600）、UART5 ESP32 网关（PC12/PD2，115200，二进制帧协议） |
 | 其他 | FT6336 触摸（软 I2C PD10/PE13 + PE2 INT）、SPI1 LCD、4 路 LED（PE4~PE7）、4 路实体按键 + 3 路 LCD 按键、背光 PWM（PB8/TIM4_CH3） |
 | 编译状态 | 0 Error(s) / 0 Warning(s)（Keil UV4 与 EIDE unify_builder 均验证） |
-| 最新编译结果（2026-12-20） | Code=176744 RO-data=138024 RW-data=824 ZI-data=95040（约 307.6 KB Flash / 93.6 KB RAM） |
+| 最新编译结果（2026-12-20） | Code=177436 RO-data=138732 RW-data=824 ZI-data=95048（约 308.8 KB Flash / 93.6 KB RAM） |
 | 项目详解文档 | `STM32F407_FreeRTOS_LVGL项目详解.md` |
 | 配套 ESP32 网关 | `..\ESP32-S3N16R8\`（ESP-IDF v5.3.6 工程，文档见该目录 `ESP32_S3N16R8网关项目详解.md` / `ESP32_S3N16R8网关全过程记录.md`） |
 | 备份 | `..\STM32F407_ProjectTemplate_备份_20261217`（12-17 改引脚前的完整快照，只保留这一份） |
@@ -86,7 +86,7 @@ FreeRTOS_LVGL_v11.3.0/
 | 12-19 | 会话八 | UART5 改为 STM32↔ESP32 二进制帧协议（新增 bsp_wifi_uart / app_uplink / app_downlink）+ 屏幕 ESP32 状态标签 | 0 Error / 0 Warning；未上机 |
 | 12-19 晚 | 会话九 | 配置 VS Code + EIDE 开发环境（AC5 构建、IntelliSense、调试/烧录） | EIDE 全量重建 0 Error / 0 Warning |
 | 12-19 晚 | 另一会话 | ESP32 侧网关迁移到 ESP-IDF v5.3.6，上机烧录 COM5 验证；Arduino 工程删除 | 见 ESP32 目录两份 md |
-| 12-20 | 会话十 | 代码审计整改：清理冗余/死代码、合并重复逻辑、注释规范化、光照文件移出构建；两份 md 精简同步 | Keil 与 EIDE 均 0 Error / 0 Warning |
+| 12-20 | 会话十 | 代码审计整改：清理冗余/死代码、合并重复逻辑、注释规范化、光照文件移出构建；两份 md 精简同步；同日 UI 缺字修复 + FPS 窗挪位 + ESP32 模式开关（0x05 帧） | Keil 与 EIDE 均 0 Error / 0 Warning |
 
 ---
 
@@ -226,7 +226,7 @@ FreeRTOS_LVGL_v11.3.0/
 | `libraries/src/generated/gui_guider.h`、`setup_scr_screen.c` | 新增 `screen_label_esp`（(4,230)，200×18，初始「ESP32: 未连接」） |
 | `APP/APP.h`、`Project.uvprojx`、`.eide/eide.yml` | 引入头文件、加入源文件与包含路径 |
 
-**消息类型**：0x01 传感器 / 0x02 心跳 / 0x03 ACK / 0x04 执行结果（上行），0x81 指令 / 0x82 时间同步 / 0x83 配置 / 0x84 心跳应答（下行）。结果码 0 成功 / 1 通道非法 / 2 执行失败 / 3 未知指令或非法帧。完整 payload 示例见详解 10.10。
+**消息类型**：0x01 传感器 / 0x02 心跳 / 0x03 ACK / 0x04 执行结果 / 0x05 模式设置（12-20 新增，上行），0x81 指令 / 0x82 时间同步 / 0x83 配置 / 0x84 心跳应答（下行，12-20 起 payload 带 `mode` 字段）。结果码 0 成功 / 1 通道非法 / 2 执行失败 / 3 未知指令或非法帧。完整 payload 示例见详解 10.10。
 
 **屏幕状态**：`ESP32: 未连接` / `ESP32: 连接正常` / `ESP32: 连接断开`（字库缺「已/等」字形）；状态变化且亮屏时才刷屏。
 
@@ -286,12 +286,31 @@ FreeRTOS_LVGL_v11.3.0/
 
 | 工具 | 结果 |
 | --- | --- |
-| Keil `UV4.exe -b Project.uvprojx` | 0 Error(s), 0 Warning(s)；Code=176744 RO-data=138024 RW-data=824 ZI-data=95040 |
+| Keil `UV4.exe -b Project.uvprojx` | 0 Error(s), 0 Warning(s)；Code=176744 RO-data=138024 RW-data=824 ZI-data=95040（12.5 界面改动后为 177436 / 138732 / 824 / 95048） |
 | EIDE `unify_builder.exe -p build\LVGL\builder.params --rebuild` | 0 Error / 0 Warning；`build/LVGL/Project.hex` 已更新 |
 
 ### 12.4 文档
 
 - 本文件与《STM32F407_FreeRTOS_LVGL项目详解.md》同步更新：过期内容修正、两份职责分开（本文件=变更时间线，详解=当前实现说明）、压缩大段原文与重复表格。
+
+### 12.5 UI 缺字修复 + FPS 窗挪位 + ESP32 模式开关（12-20 下午）
+
+实机照片发现：字库缺「响」「卫」→「状态: 模块无应」「总计星数: 0 颗」；LVGL 性能监控（33 FPS / 50% CPU）在右下角盖住「继电器4」标签。另按用户要求新增屏幕开关切换 ESP32 的 mode（ai / cloud）。
+
+| 文件 | 改动 |
+| --- | --- |
+| `User/my_chinese_font.c` | `lv_font_conv 1.5.3` 重生成：符号表 + 卫响云，555 字形，729,331 字节 |
+| `Middlewares/LVGL/GUI/lvgl/lv_conf.h` | `LV_USE_PERF_MONITOR_POS` = `LV_ALIGN_TOP_RIGHT`（不再遮挡底部标签） |
+| `libraries/src/generated/gui_guider.h`、`setup_scr_screen.c` | `lv_ui` 加 `screen_label_mode`、`screen_sw_mode`；`screen_label_esp` 宽 200→130；新增模式标签 (132,230) 与模式开关 (188,229)（样式同 sw_1；检查=AI，未检查=云端） |
+| `libraries/src/generated/events_init.c` | `screen_sw_mode` VALUE_CHANGED → `Uplink_RequestModeSet(checked ? 1 : 0)` |
+| `bsp/BSP_wifi_uart/bsp_wifi_uart.h` | 新类型 `WIFI_MSG_MODE_SET 0x05`（STM32→ESP32，`{"mode":0|1}`） |
+| `APP/app_uplink.h/.c` | `Uplink_RequestModeSet(mode)`：UI 事件写请求，`Uplink_Process` 发 0x05 帧后清零 |
+| `APP/app_downlink.h/.c` | 0x84 解析 `mode` 字段存 `s_esp_mode`（-1 未知/0/1），`Downlink_GetEspMode()` 导出 |
+| `APP/freertos_app.c` | 新增 `ui_set_switch()`、`update_esp_mode_ui()`（按 mode 同步开关与「AI / 云端」标签），`vTaskWifi` 每轮调用 |
+
+- ESP32 侧（paleyonder-40 会话）：`gw_protocol.h` 加 `GW_MSG_MODE_SET 0x05`，`gw_link.cpp` `handle_mode_set()` → `gw_mode_set()` 并写 NVS，0x84 应答改 `{"online":N,"mode":N}`。
+- 顶部数值 00.0 / 000 / 100 = DHT11 读不到 + 土壤未接探头/未标定（硬件问题，看 UART1 的 `[DHT11] err` 与 `SoilRaw`），非界面 bug。
+- 构建：Keil 0 Error / 0 Warning，Code=177436 RO=138732 RW=824 ZI=95048；EIDE 全量重建 0/0（RO=138736 RW=820 ZI=95044）。
 
 ---
 
@@ -303,7 +322,8 @@ FreeRTOS_LVGL_v11.3.0/
 - 5 个 FreeRTOS 任务：`vTaskUI`(3)、`vTaskKey`(4)、`vTaskSensor`(4)、`vTaskGPS`(4)、`vTaskWifi`(4)；共享快照 `g_env_temp/humi/soil[3]/human`。
 - UI 访问统一由 `ui_set_label()` 持 `xGuiMutex` 并判断 `ui_ready`/`lcd_state`。
 - 工具链：Keil MDK 5.43 + ARMCC V5.06 update 7；VS Code + EIDE 可用同一套 ARMCC 构建。
-- 最新编译（2026-12-20）：0 Error / 0 Warning，Code=176744 RO=138024 RW=824 ZI=95040。
+- 最新编译（2026-12-20）：0 Error / 0 Warning，Code=177436 RO=138732 RW=824 ZI=95048。
+- 12-20 起屏幕新增 ESP32 模式开关（`screen_sw_mode`，开=AI / 关=云端），经 0x05 帧通知 ESP32，0x84 的 `mode` 字段回同步。
 
 **待上机 / 遗留问题**：
 
@@ -331,6 +351,8 @@ FreeRTOS_LVGL_v11.3.0/
 | 12-19 | 帧协议 + ESP32 状态标签 | 0 Error / 0 Warning | 177532 / 138020 / 824 / 95040 |
 | 12-20 | 审计整改（Keil UV4） | 0 Error / 0 Warning | 176744 / 138024 / 824 / 95040 |
 | 12-20 | 审计整改（EIDE 全量重建） | 0 Error / 0 Warning | 176744 / 138020 / 820 / 95036 |
+| 12-20 | UI 缺字修复 + 模式开关（Keil） | 0 Error / 0 Warning | 177436 / 138732 / 824 / 95048 |
+| 12-20 | UI 缺字修复 + 模式开关（EIDE） | 0 Error / 0 Warning | 177436 / 138736 / 820 / 95044 |
 
 ---
 
