@@ -102,6 +102,7 @@
  * 性能与监控
  *-----------*/
 #define LV_USE_PERF_MONITOR 1
+#define LV_USE_PERF_MONITOR_POS LV_ALIGN_TOP_RIGHT /* 默认右下角会盖住底部「继电器4」标签 */
 #define LV_USE_MEM_MONITOR 0
 #define LV_USE_REFR_DEBUG 0
 #define LV_SPRINTF_CUSTOM 0
