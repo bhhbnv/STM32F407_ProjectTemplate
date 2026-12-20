@@ -666,9 +666,9 @@ Program Size: Code=177452  RO-data=138736  RW-data=820  ZI-data=95044
 ### 15.11 12-20 晚：ui_set_label 文本去抖（实机「三行土壤3」）
 
 - **现象**：实机顶部第三行 `screen_label_7`（应显示「土壤1:」）显示成了「土壤3: 100」（三行都像 土壤3）。
-- **排查**：setup 的字符串字面量、`lv_ui` 字段偏移、`vTaskSensor` 传参（反汇编 + map）都正确；全部工程只有 setup 会写 `screen_label_7`，唯一可疑点是 LVGL 8.2 的 `lv_label_set_text()` 每次调用都会 free + alloc 重设文本并整块重绘——`vTaskSensor` 每 20 ms 调 5 次且内容多数不变，LVGL 堆（32KB TLSF）长期抖动。
+- **排查**：setup 的字符串字面量、`lv_ui` 字段偏移、`vTaskSensor` 传参（反汇编 + map）都正确；全部工程只有 setup 会写 `screen_label_7`。**推测（待实机确认）**：LVGL 8.2 的 `lv_label_set_text()` 每次调用都会 free + alloc 重设文本并整块重绘，`vTaskSensor` 每 20 ms 调 5 次且内容多数不变，造成 LVGL 堆（32KB TLSF）长期抖动。审计侧提醒：`lv_mem_alloc` 失败时 LVGL 会把标签置空，不会显示成别的标签的文字，所以“堆抖动”只是嫌疑之一。
 - **处理**：`ui_set_label()` 先 `strcmp(lv_label_get_text(label), text)`，相同就跳过 `lv_label_set_text()`；内容变化才写。顺带省 CPU、减少无效重绘。
-- **验证**：EIDE 重建 0 Error / 0 Warning，Code=177452 RO=138736 RW=820 ZI=95044；上机确认。
+- **验证**：EIDE 重建 0 Error / 0 Warning，Code=177452 RO=138736 RW=820 ZI=95044；**待实机确认**（若仍复现：① 在 `ui_set_label()` 临时打印 label/旧 text/新 text 指针 ② 开 `LV_USE_MEM_MONITOR` 看堆 max_used/frag_pct，必要时 `LV_MEM_SIZE` 32KB→40/48KB ③ 查字库 glyph 映射 ④ 核对 label_7 与 label_lon 位置无重叠）。
 
 ---
 
