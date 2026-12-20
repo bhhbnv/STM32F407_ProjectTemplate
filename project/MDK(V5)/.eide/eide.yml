@@ -25,7 +25,6 @@ virtualFolder:
         - path: ../../bsp/BSP_key/bsp_key.c
         - path: ../../bsp/BSP_UART/bsp_UART.c
         - path: ../../bsp/BSP_dht11/BSP_dht11.c
-        - path: ../../bsp/BSP_light/BSP_light.c
         - path: ../../bsp/BSP_ft6336/BSP_ft6336.c
         - path: ../../bsp/BSP_lcd/BSP_lcd.c
         - path: ../../bsp/bsp_gps/bsp_gps.c
@@ -348,7 +347,6 @@ targets:
         - ../../bsp/SYS_Delay
         - ../../bsp/BSP_UART
         - ../../bsp/BSP_dht11
-        - ../../bsp/BSP_light
         - ../../bsp/BSP_lcd
         - ../../bsp/BSP_ft6336
         - ../../Middlewares/LVGL/GUI

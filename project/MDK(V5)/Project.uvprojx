@@ -341,7 +341,7 @@
               <MiscControls>--diag_suppress=68,111,188,223,546,1295 --no_multibyte_chars</MiscControls>
               <Define>USE_STDPERIPH_DRIVER,STM32F40_41xxx,NDEBUG,</Define>
               <Undefine></Undefine>
-              <IncludePath>..\..\board;..\..\bsp;..\..\libraries\CMSIS\Include;..\..\libraries\CMSIS\Device\ST\STM32F4xx\Include;..\..\libraries\STM32F4xx_StdPeriph_Driver\inc;..\..\module;..\..\bsp\uart;..\..\User;..\..\bsp\BSP_led;..\..\bsp\BSP_key;..\..\bsp\SYS_Delay;..\..\bsp\BSP_UART;..\..\bsp\BSP_dht11;..\..\bsp\BSP_light;..\..\bsp\BSP_lcd;..\..\bsp\BSP_ft6336;..\..\Middlewares\LVGL\GUI;..\..\Middlewares\LVGL\GUI\lvgl;..\..\Middlewares\LVGL\GUI\lvgl\src;..\..\Middlewares\LVGL\GUI\lvgl\examples\porting;..\..\Middlewares\LVGL\GUI_APP\demos\stress;..\..\Middlewares\LVGL\GUI_APP\demos;..\..\module;..\..\libraries\src\custom;..\..\libraries\src\generated\guider_customer_fonts;..\..\libraries\src\generated\guider_fonts;..\..\libraries\src\generated\images;..\..\libraries\src\generated;..\..\FreeRTOS\portable\RVDS\ARM_CM4F;..\..\FreeRTOS\portable\MemMang;..\..\FreeRTOS\include;..\..\APP;..\..\bsp\bsp_gps;..\..\bsp\BSP_wifi;..\..\bsp\BSP_SoilHumidity;..\..\bsp\BSP_HumanIR;..\..\bsp\BSP_relay;..\..\bsp\BSP_wifi_uart</IncludePath>
+              <IncludePath>..\..\board;..\..\bsp;..\..\libraries\CMSIS\Include;..\..\libraries\CMSIS\Device\ST\STM32F4xx\Include;..\..\libraries\STM32F4xx_StdPeriph_Driver\inc;..\..\module;..\..\bsp\uart;..\..\User;..\..\bsp\BSP_led;..\..\bsp\BSP_key;..\..\bsp\SYS_Delay;..\..\bsp\BSP_UART;..\..\bsp\BSP_dht11;..\..\bsp\BSP_lcd;..\..\bsp\BSP_ft6336;..\..\Middlewares\LVGL\GUI;..\..\Middlewares\LVGL\GUI\lvgl;..\..\Middlewares\LVGL\GUI\lvgl\src;..\..\Middlewares\LVGL\GUI\lvgl\examples\porting;..\..\Middlewares\LVGL\GUI_APP\demos\stress;..\..\Middlewares\LVGL\GUI_APP\demos;..\..\module;..\..\libraries\src\custom;..\..\libraries\src\generated\guider_customer_fonts;..\..\libraries\src\generated\guider_fonts;..\..\libraries\src\generated\images;..\..\libraries\src\generated;..\..\FreeRTOS\portable\RVDS\ARM_CM4F;..\..\FreeRTOS\portable\MemMang;..\..\FreeRTOS\include;..\..\APP;..\..\bsp\bsp_gps;..\..\bsp\BSP_wifi;..\..\bsp\BSP_SoilHumidity;..\..\bsp\BSP_HumanIR;..\..\bsp\BSP_relay;..\..\bsp\BSP_wifi_uart</IncludePath>
             </VariousControls>
           </Cads>
           <Aads>
@@ -439,11 +439,6 @@
               <FileName>BSP_dht11.c</FileName>
               <FileType>1</FileType>
               <FilePath>..\..\bsp\BSP_dht11\BSP_dht11.c</FilePath>
-            </File>
-            <File>
-              <FileName>BSP_light.c</FileName>
-              <FileType>1</FileType>
-              <FilePath>..\..\bsp\BSP_light\BSP_light.c</FilePath>
             </File>
             <File>
               <FileName>BSP_ft6336.c</FileName>
