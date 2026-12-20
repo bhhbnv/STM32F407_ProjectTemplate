@@ -46,6 +46,9 @@ static uint32_t s_time_base = 0;
 static TickType_t s_time_tick = 0;
 static uint8_t s_time_valid = 0;
 
+/* 0x05 模式设置请求：0xFF=无请求；由屏幕开关事件（UI 任务）写入，Uplink_Process 发出后清零 */
+static volatile uint8_t s_mode_req = 0xFF;
+
 typedef struct
 {
     int     temp_x10;
@@ -140,6 +143,7 @@ void Uplink_Init(void)
     s_time_base = 0;
     s_time_tick = 0;
     s_time_valid = 0;
+    s_mode_req = 0xFF;
     memset(&s_last_sent, 0, sizeof(s_last_sent));
 }
 
@@ -236,6 +240,21 @@ void Uplink_Process(void)
                  (unsigned long)(now / (TickType_t)configTICK_RATE_HZ));
         WifiUart_SendFrame(WIFI_MSG_HEARTBEAT, Uplink_NextSeq(), s_json);
     }
+
+    /* 0x05 模式设置请求（屏幕开关→ESP32）：发出后清除 */
+    if (s_mode_req != 0xFF)
+    {
+        uint8_t mode = s_mode_req;
+        s_mode_req = 0xFF;
+        snprintf(s_json, sizeof(s_json), "{\"mode\":%u}", (unsigned int)mode);
+        WifiUart_SendFrame(WIFI_MSG_MODE_SET, Uplink_NextSeq(), s_json);
+    }
+}
+
+/* 记录一次模式设置请求（0=cloud 1=ai），由 Uplink_Process 发出 0x05 帧 */
+void Uplink_RequestModeSet(uint8_t mode)
+{
+    s_mode_req = (mode != 0) ? 1u : 0u;
 }
 
 void Uplink_SendAck(uint16_t seq, const char *cmd_id, int result)

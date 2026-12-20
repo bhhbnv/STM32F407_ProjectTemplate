@@ -36,6 +36,9 @@
 static TickType_t s_auto_off_tick[RELAY_COUNT];
 static uint8_t    s_auto_off_armed[RELAY_COUNT];
 
+/* ESP32 上报的运行模式（0x84 心跳应答的 mode 字段）：-1 未知 / 0 cloud / 1 ai */
+static int8_t s_esp_mode = -1;
+
 /* ---------- 最小化 JSON 字段扫描（payload 已 NUL 结尾） ---------- */
 
 static const char *json_find_value(const char *json, const char *key)
@@ -154,6 +157,12 @@ void Downlink_Init(void)
 {
     memset(s_auto_off_armed, 0, sizeof(s_auto_off_armed));
     memset(s_auto_off_tick, 0, sizeof(s_auto_off_tick));
+    s_esp_mode = -1;
+}
+
+int8_t Downlink_GetEspMode(void)
+{
+    return s_esp_mode;
 }
 
 /* 帧回调入口：payload 已由 bsp_wifi_uart 补齐 '\0'，len 不再单独使用 */
@@ -197,8 +206,12 @@ void Downlink_OnFrame(uint8_t type, uint16_t seq,
     }
 
     case WIFI_MSG_HB_ACK:
-        /* 链路刷新已在收到有效帧时完成，无需额外处理 */
+    {
+        /* 链路保活已在收到有效帧时完成；payload 里的 mode（0=cloud 1=ai）用于同步屏幕模式开关 */
+        long v = 0;
+        if (json_get_int(json, "mode", &v)) s_esp_mode = (v != 0) ? 1 : 0;
         break;
+    }
 
     default:
         /* 未知类型 / 非下行类型：回 NACK */

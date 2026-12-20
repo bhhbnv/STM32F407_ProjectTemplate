@@ -505,12 +505,51 @@ void setup_scr_screen(lv_ui *ui)
     lv_obj_set_style_text_color(ui->screen_label_sats, lv_color_hex(0x000000), LV_PART_MAIN|LV_STATE_DEFAULT);
 
     // 6. ESP32 连接状态（12-19 新增；文字由 vTaskWifi 按 Uplink_GetLinkState() 更新）
+    //    宽度 130 给右侧的模式标签 + 模式开关让位
     ui->screen_label_esp = lv_label_create(ui->screen);
     lv_obj_set_style_text_font(ui->screen_label_esp, &my_chinese_font, 0);
     lv_label_set_text(ui->screen_label_esp, "ESP32: 未连接");
     lv_obj_set_pos(ui->screen_label_esp, 4, 230);
-    lv_obj_set_size(ui->screen_label_esp, 200, 18);
+    lv_obj_set_size(ui->screen_label_esp, 130, 18);
     lv_obj_set_style_text_color(ui->screen_label_esp, lv_color_hex(0x000000), LV_PART_MAIN|LV_STATE_DEFAULT);
+
+    // 7. ESP32 运行模式切换（12-20 新增）：模式标签 + 开关
+    //    开关检查=AI 模式，未检查=云端模式；改开关由 events_init.c 发 0x05 帧给 ESP32，
+    //    状态由 vTaskWifi 按 0x84 心跳应答里的 mode 字段同步
+    ui->screen_label_mode = lv_label_create(ui->screen);
+    lv_obj_set_style_text_font(ui->screen_label_mode, &my_chinese_font, 0);
+    lv_label_set_text(ui->screen_label_mode, "云端");
+    lv_obj_set_pos(ui->screen_label_mode, 132, 230);
+    lv_obj_set_size(ui->screen_label_mode, 48, 18);
+    lv_obj_set_style_text_color(ui->screen_label_mode, lv_color_hex(0x000000), LV_PART_MAIN|LV_STATE_DEFAULT);
+
+    ui->screen_sw_mode = lv_switch_create(ui->screen);
+    lv_obj_set_pos(ui->screen_sw_mode, 188, 229);
+    lv_obj_set_size(ui->screen_sw_mode, 45, 20);
+    //Write style for screen_sw_mode, Part: LV_PART_MAIN, State: LV_STATE_DEFAULT.
+    lv_obj_set_style_bg_opa(ui->screen_sw_mode, 255, LV_PART_MAIN|LV_STATE_DEFAULT);
+    lv_obj_set_style_bg_color(ui->screen_sw_mode, lv_color_hex(0x000000), LV_PART_MAIN|LV_STATE_DEFAULT);
+    lv_obj_set_style_bg_grad_dir(ui->screen_sw_mode, LV_GRAD_DIR_NONE, LV_PART_MAIN|LV_STATE_DEFAULT);
+    lv_obj_set_style_border_width(ui->screen_sw_mode, 2, LV_PART_MAIN|LV_STATE_DEFAULT);
+    lv_obj_set_style_border_opa(ui->screen_sw_mode, 153, LV_PART_MAIN|LV_STATE_DEFAULT);
+    lv_obj_set_style_border_color(ui->screen_sw_mode, lv_color_hex(0x00bdff), LV_PART_MAIN|LV_STATE_DEFAULT);
+    lv_obj_set_style_border_side(ui->screen_sw_mode, LV_BORDER_SIDE_FULL, LV_PART_MAIN|LV_STATE_DEFAULT);
+    lv_obj_set_style_radius(ui->screen_sw_mode, 10, LV_PART_MAIN|LV_STATE_DEFAULT);
+    lv_obj_set_style_shadow_width(ui->screen_sw_mode, 0, LV_PART_MAIN|LV_STATE_DEFAULT);
+    //Write style for screen_sw_mode, Part: LV_PART_INDICATOR, State: LV_STATE_CHECKED.
+    lv_obj_set_style_bg_opa(ui->screen_sw_mode, 223, LV_PART_INDICATOR|LV_STATE_CHECKED);
+    lv_obj_set_style_bg_color(ui->screen_sw_mode, lv_color_hex(0x13359a), LV_PART_INDICATOR|LV_STATE_CHECKED);
+    lv_obj_set_style_bg_grad_dir(ui->screen_sw_mode, LV_GRAD_DIR_HOR, LV_PART_INDICATOR|LV_STATE_CHECKED);
+    lv_obj_set_style_bg_grad_color(ui->screen_sw_mode, lv_color_hex(0x7bf5de), LV_PART_INDICATOR|LV_STATE_CHECKED);
+    lv_obj_set_style_bg_main_stop(ui->screen_sw_mode, 0, LV_PART_INDICATOR|LV_STATE_CHECKED);
+    lv_obj_set_style_bg_grad_stop(ui->screen_sw_mode, 255, LV_PART_INDICATOR|LV_STATE_CHECKED);
+    lv_obj_set_style_border_width(ui->screen_sw_mode, 0, LV_PART_INDICATOR|LV_STATE_CHECKED);
+    //Write style for screen_sw_mode, Part: LV_PART_KNOB, State: LV_STATE_DEFAULT.
+    lv_obj_set_style_bg_opa(ui->screen_sw_mode, 255, LV_PART_KNOB|LV_STATE_DEFAULT);
+    lv_obj_set_style_bg_color(ui->screen_sw_mode, lv_color_hex(0xffffff), LV_PART_KNOB|LV_STATE_DEFAULT);
+    lv_obj_set_style_bg_grad_dir(ui->screen_sw_mode, LV_GRAD_DIR_NONE, LV_PART_KNOB|LV_STATE_DEFAULT);
+    lv_obj_set_style_border_width(ui->screen_sw_mode, 0, LV_PART_KNOB|LV_STATE_DEFAULT);
+    lv_obj_set_style_radius(ui->screen_sw_mode, 10, LV_PART_KNOB|LV_STATE_DEFAULT);
 
     //The custom code of screen.
     //Update current screen layout.

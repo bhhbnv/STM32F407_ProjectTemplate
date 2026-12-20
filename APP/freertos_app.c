@@ -57,6 +57,17 @@ static void split_tenth(float v, int *int_part, int *dec_part)
     if (*dec_part < 0) *dec_part = -*dec_part;
 }
 
+/* 线程安全地设置开关的选中状态（程序改状态不会触发 LVGL 的 VALUE_CHANGED 事件） */
+static uint8_t ui_set_switch(lv_obj_t *sw, uint8_t on)
+{
+    if (ui_ready != 1 || lcd_state != 1) return 0;
+    if (xSemaphoreTake(xGuiMutex, portMAX_DELAY) != pdTRUE) return 0;
+    if (on) lv_obj_add_state(sw, LV_STATE_CHECKED);
+    else    lv_obj_clear_state(sw, LV_STATE_CHECKED);
+    xSemaphoreGive(xGuiMutex);
+    return 1;
+}
+
 /* ========================================================= */
 /* 1. UI 任务：界面初始化 + LVGL 心跳循环                      */
 /* ========================================================= */
@@ -283,6 +294,18 @@ static void update_esp_link_label(void)
     }
 }
 
+/* 把 ESP32 上报的模式（0x84 的 mode 字段）同步到屏幕：模式开关位置 + 模式标签（AI / 云端） */
+static void update_esp_mode_ui(void)
+{
+    static int8_t s_shown_mode = -2;
+    int8_t mode = Downlink_GetEspMode();
+    if (mode < 0 || mode == s_shown_mode) return;
+
+    uint8_t ok_sw = ui_set_switch(guider_ui.screen_sw_mode, (uint8_t)(mode == 1));
+    uint8_t ok_lb = ui_set_label(guider_ui.screen_label_mode, (mode == 1) ? "AI" : "云端");
+    if (ok_sw && ok_lb) s_shown_mode = mode;
+}
+
 static void vTaskWifi(void *pvParameters)
 {
     /* WIFI.Receive 单次最多拷贝 256 字节（BSP_wifi 的 RX 缓冲大小），缓冲必须够大 */
@@ -305,6 +328,7 @@ static void vTaskWifi(void *pvParameters)
         Uplink_Process();     /* 周期上报 / 变化上报 / 心跳 / 链路超时检测 */
 
         update_esp_link_label();
+        update_esp_mode_ui();
 
         /* UART1 调试口：每秒打印人体红外 + 三路土壤原始 ADC（标定用） */
         if( (xTaskGetTickCount() - xLastDebugTime) >= pdMS_TO_TICKS(1000) )

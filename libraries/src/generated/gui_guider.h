@@ -52,6 +52,10 @@ typedef struct
 
     /* ESP32 连接状态显示（12-19 新增） */
     lv_obj_t *screen_label_esp;
+
+    /* ESP32 运行模式（12-20 新增）：模式标签（AI / 云端）+ 切换开关 */
+    lv_obj_t *screen_label_mode;
+    lv_obj_t *screen_sw_mode;
 } lv_ui;
     
 

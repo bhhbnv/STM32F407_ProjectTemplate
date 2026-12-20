@@ -85,6 +85,23 @@ static void screen_sw_3_event_handler (lv_event_t *e)
     }
 }
 
+static void screen_sw_mode_event_handler (lv_event_t *e)
+{
+    lv_event_code_t code = lv_event_get_code(e);
+    switch (code) {
+    case LV_EVENT_VALUE_CHANGED:
+    {
+        lv_obj_t * status_obj = lv_event_get_target(e);
+        int status = lv_obj_has_state(status_obj, LV_STATE_CHECKED) ? true : false;
+        /* ESP32 模式开关：开=AI 模式，关=云端模式；请求由 vTaskWifi 发 0x05 帧 */
+        Uplink_RequestModeSet(status ? 1 : 0);
+        break;
+    }
+    default:
+        break;
+    }
+}
+
 static void screen_slider_1_event_handler (lv_event_t *e)
 {
     lv_event_code_t code = lv_event_get_code(e);
@@ -109,6 +126,7 @@ void events_init_screen (lv_ui *ui)
     lv_obj_add_event_cb(ui->screen_sw_2, screen_sw_2_event_handler, LV_EVENT_ALL, ui);
     lv_obj_add_event_cb(ui->screen_sw_4, screen_sw_4_event_handler, LV_EVENT_ALL, ui);
     lv_obj_add_event_cb(ui->screen_sw_3, screen_sw_3_event_handler, LV_EVENT_ALL, ui);
+    lv_obj_add_event_cb(ui->screen_sw_mode, screen_sw_mode_event_handler, LV_EVENT_ALL, ui);
     lv_obj_add_event_cb(ui->screen_slider_1, screen_slider_1_event_handler, LV_EVENT_ALL, ui);
 }
 

@@ -35,4 +35,7 @@ void Uplink_SendAck(uint16_t seq, const char *cmd_id, int result);
 void Uplink_SendExecResult(const char *cmd_id, uint8_t ch, const char *action,
                            int result, uint32_t state);
 
+/* 0x05 模式设置请求（屏幕模式开关调用；0=cloud 1=ai）：下一轮 Uplink_Process 发出 */
+void Uplink_RequestModeSet(uint8_t mode);
+
 #endif /* _APP_UPLINK_H_ */
