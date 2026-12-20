@@ -16,7 +16,7 @@ typedef struct {
     float    course;               // 对地航向 (度)
     bool     is_valid;             // 数据是否有效 (搜到星)
     
-    /* 🌟 各国系统连接数量 */
+    /* 各卫星系统的连接数量 */
     uint8_t  sats_gps;             // 美国 GPS
     uint8_t  sats_bds;             // 中国 北斗
     uint8_t  sats_glo;             // 俄罗斯 GLONASS

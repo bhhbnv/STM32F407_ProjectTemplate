@@ -43,7 +43,7 @@ typedef struct
     lv_obj_t *screen_label_date;
     lv_obj_t *screen_label_time;
     
-    /* 🌟 五个卫星数据标签 */
+    /* 卫星数量标签（GPS / 北斗 / GLONASS / 伽利略 / 总数） */
     lv_obj_t *screen_label_gps;
     lv_obj_t *screen_label_bds;
     lv_obj_t *screen_label_glo;

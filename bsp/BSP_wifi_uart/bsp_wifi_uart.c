@@ -95,7 +95,12 @@ uint16_t WifiUart_SendFrame(uint8_t type, uint16_t seq, const char *payload)
     return n;
 }
 
-/* 字节流解析状态机：可跨多次串口接收调用，异常字节自动重同步 */
+/* 字节流解析状态机，状态可跨多次 Feed 调用保持（串口分片到达也能正确拼帧）：
+ *   HEAD0(0xAA) → HEAD1(0x55) → VER(0x01) → TYPE → SEQ_H/L → LEN_H/L
+ *   → PAYLOAD（收满 len 字节）→ CRC_L/H → 校验 CRC16/MODBUS（覆盖 ver~payload）
+ *   CRC 正确：payload 末尾补 '\0' 后回调 cb(type, seq, payload, len)；
+ *   CRC 错误：回调 cb(WIFI_MSG_INVALID, ...) 由上层回 NACK；
+ *   帧头/版本/长度任一不合法：丢弃并回到 HEAD0 重新找帧头。 */
 void WifiUart_Feed(const uint8_t *data, uint16_t len, WifiUart_FrameCb_t cb)
 {
     for (uint16_t i = 0; i < len; i++)

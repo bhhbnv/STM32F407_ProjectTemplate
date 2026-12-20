@@ -19,9 +19,7 @@
 #define GPIO_SOILHUMIDITY_2         GPIO_Pin_0
 #define CHANNEL_SOILHUMIDITY_2      ADC_Channel_10
 
-/* 土壤湿度3: PC3 -> ADC1_IN13 */
-#define RCC_SOILHUMIDITY_GPIO_3     RCC_AHB1Periph_GPIOC
-#define PORT_SOILHUMIDITY_3         GPIOC
+/* 土壤湿度3: PC3 -> ADC1_IN13（与土壤湿度2 同在 GPIOC，初始化时共用 GPIO_2 的端口/时钟宏） */
 #define GPIO_SOILHUMIDITY_3         GPIO_Pin_3
 #define CHANNEL_SOILHUMIDITY_3      ADC_Channel_13
 

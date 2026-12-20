@@ -235,8 +235,8 @@ void FT6336_Close(void)
     NVIC_InitStructure.NVIC_IRQChannelCmd = DISABLE;
     NVIC_Init(&NVIC_InitStructure);
 
-    /* 4. 将 I2C 和 INT 引脚全部配置为“模拟输入 (Analog)”以彻底切断内部漏电流 */
-    GPIO_InitStructure.GPIO_Mode = GPIO_Mode_AN; // 🌟 核心：模拟模式
+    /* 4. 将 I2C 和 INT 引脚全部配置为模拟输入（Analog 模式），切断内部上下拉，降低休眠漏电 */
+    GPIO_InitStructure.GPIO_Mode = GPIO_Mode_AN;
     GPIO_InitStructure.GPIO_PuPd = GPIO_PuPd_NOPULL;
 
     /* SCL -> PD10 */

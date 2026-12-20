@@ -12,10 +12,4 @@
 #define RELAY_PORT_CLK      RCC_AHB1Periph_GPIOD
 #define RELAY_COUNT         5
 
-void Relay_Init(void);
-void Relay_On(uint8_t index);
-void Relay_Off(uint8_t index);
-void Relay_Toggle(uint8_t index);
-uint8_t Relay_Get(uint8_t index);
-
 #endif /* _BSP_RELAY_H_ */

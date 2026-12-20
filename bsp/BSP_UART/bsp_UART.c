@@ -133,7 +133,7 @@ void USART1_IRQHandler(void)
             xSemaphoreGiveFromISR(xUartRxSemaphore, &xHigherPriorityTaskWoken);
         }
 
-        /* ⚠️ 注意：这里不再重新开启 DMA！等待任务把数据安全取走后再开 */
+        /* 此处不重启 DMA：等接收任务取走数据后再重新使能 */
         
         portYIELD_FROM_ISR(xHigherPriorityTaskWoken);
     }

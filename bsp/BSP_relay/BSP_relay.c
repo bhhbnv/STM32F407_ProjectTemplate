@@ -6,18 +6,21 @@ static const uint16_t relay_pin[RELAY_COUNT] = {
     GPIO_Pin_0, GPIO_Pin_1, GPIO_Pin_3, GPIO_Pin_4, GPIO_Pin_5
 };
 
+/* 5 路引脚位掩码（与 relay_pin[] 对应）：用于一次性置高电平和初始化 */
+#define RELAY_PIN_MASK  (GPIO_Pin_0 | GPIO_Pin_1 | GPIO_Pin_3 | GPIO_Pin_4 | GPIO_Pin_5)
+
 static void Relay_Init_Impl(void)
 {
     RCC_AHB1PeriphClockCmd(RELAY_PORT_CLK, ENABLE);
 
     /* 先写输出高电平（无效电平，不吸合），再切换为推挽输出，避免复位期间误吸合 */
-    GPIO_SetBits(RELAY_PORT, GPIO_Pin_0 | GPIO_Pin_1 | GPIO_Pin_3 | GPIO_Pin_4 | GPIO_Pin_5);
+    GPIO_SetBits(RELAY_PORT, RELAY_PIN_MASK);
 
     GPIO_InitTypeDef GPIO_InitStruct;
     GPIO_InitStruct.GPIO_Mode = GPIO_Mode_OUT;
     GPIO_InitStruct.GPIO_OType = GPIO_OType_PP;
     GPIO_InitStruct.GPIO_PuPd = GPIO_PuPd_UP;
-    GPIO_InitStruct.GPIO_Pin = GPIO_Pin_0 | GPIO_Pin_1 | GPIO_Pin_3 | GPIO_Pin_4 | GPIO_Pin_5;
+    GPIO_InitStruct.GPIO_Pin = RELAY_PIN_MASK;
     GPIO_InitStruct.GPIO_Speed = GPIO_Speed_50MHz;
     GPIO_Init(RELAY_PORT, &GPIO_InitStruct);
 }
