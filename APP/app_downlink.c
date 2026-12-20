@@ -9,25 +9,32 @@
 #include <string.h>
 #include <stdlib.h>
 
+/*
+ * app_downlink.c —— 下行帧处理（ESP32 -> STM32）
+ *   0x81 执行器指令：{"cmd_id","ch"(1~5 单路 / 0 全部),"action"(on/off/toggle),"duration_ms"}
+ *        执行后必回 0x03 ACK；成功时再补一帧 0x04 执行结果。
+ *        duration_ms > 0 时到点自动 Off（最长按 24h 截断）。
+ *   0x82 时间同步：{"ts":Unix 秒} -> Uplink_SetTime()
+ *   0x83 配置下发：{"report_ms","heartbeat_ms"} -> 改上报/心跳周期并回 ACK
+ *   0x84 心跳应答：仅刷新链路保活（已在收到有效帧时完成）
+ *   未知类型 / CRC 错误帧：回 NACK（result=3）
+ *
+ * 注意：payload 由 bsp_wifi_uart 的接收状态机在末尾补 '\0'，可直接按 C 字符串解析；
+ *       解析函数里的最简 JSON 扫描只支持顶层字段（不支持嵌套/数组，转义处理有限），
+ *       对协议约定的几个固定字段足够，不要在别处复用。
+ */
+
 #define DOWNLINK_RESULT_OK        0   /* 成功 */
 #define DOWNLINK_RESULT_BAD_CH    1   /* 通道非法 */
 #define DOWNLINK_RESULT_FAIL      2   /* 执行失败 */
 #define DOWNLINK_RESULT_UNKNOWN   3   /* 未知指令 / 非法帧 */
 
 #define DOWNLINK_DURATION_MAX_MS  86400000L  /* 定时最长 24h */
+#define DOWNLINK_DURATION_CLAMP(v)  do { if ((v) < 0) (v) = 0; \
+                                         if ((v) > DOWNLINK_DURATION_MAX_MS) (v) = DOWNLINK_DURATION_MAX_MS; } while (0)
 
 static TickType_t s_auto_off_tick[RELAY_COUNT];
 static uint8_t    s_auto_off_armed[RELAY_COUNT];
-
-static uint8_t relay_bitmap(void)
-{
-    uint8_t mask = 0;
-    for (uint8_t i = 0; i < RELAY_COUNT; i++)
-    {
-        if (RELAY_Struct.Get(i)) mask |= (uint8_t)(1u << i);
-    }
-    return mask;
-}
 
 /* ---------- 最小化 JSON 字段扫描（payload 已 NUL 结尾） ---------- */
 
@@ -79,6 +86,10 @@ static void apply_channel(uint8_t index, const char *action)
     else if (strcmp(action, "toggle") == 0) RELAY_Struct.Toggle(index);
 }
 
+/* 处理 0x81 执行器指令。
+ * ch：1~5 单路，0 表示全部 5 路；其他值 → BAD_CH。
+ * action：仅 on/off/toggle，其他 → UNKNOWN。
+ * duration_ms：<0 按 0（保持）处理，>24h 截断为 24h；仅 on/toggle 会启动定时自动 Off。 */
 static void handle_cmd(uint16_t seq, const char *json)
 {
     char cmd_id[64] = {0};
@@ -110,7 +121,7 @@ static void handle_cmd(uint16_t seq, const char *json)
         uint8_t start = (ch == 0) ? 0 : (uint8_t)(ch - 1);
         uint8_t end   = (ch == 0) ? (uint8_t)RELAY_COUNT : (uint8_t)ch;
 
-        if (duration_ms > DOWNLINK_DURATION_MAX_MS) duration_ms = DOWNLINK_DURATION_MAX_MS;
+        DOWNLINK_DURATION_CLAMP(duration_ms);
 
         for (uint8_t i = start; i < end; i++)
         {
@@ -126,7 +137,7 @@ static void handle_cmd(uint16_t seq, const char *json)
             }
         }
 
-        state = (ch == 0) ? (uint32_t)relay_bitmap()
+        state = (ch == 0) ? (uint32_t)Uplink_GetRelayBitmap()
                           : (uint32_t)RELAY_Struct.Get((uint8_t)(ch - 1));
     }
 
@@ -145,6 +156,7 @@ void Downlink_Init(void)
     memset(s_auto_off_tick, 0, sizeof(s_auto_off_tick));
 }
 
+/* 帧回调入口：payload 已由 bsp_wifi_uart 补齐 '\0'，len 不再单独使用 */
 void Downlink_OnFrame(uint8_t type, uint16_t seq,
                       const uint8_t *payload, uint16_t len)
 {

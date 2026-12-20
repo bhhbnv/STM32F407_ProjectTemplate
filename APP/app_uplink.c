@@ -1,3 +1,12 @@
+/*
+ * app_uplink.c —— 上行调度（STM32 -> ESP32）
+ *   0x01 传感器数据：周期 5s 上报；数据变化时立即上报（最小间隔 200ms）
+ *   0x02 心跳：周期 10s（state/relay/fw/uptime），ESP32 每条都必须回 0x84
+ *   0x03 指令 ACK：seq 沿用下行指令帧的 seq
+ *   0x04 执行结果：cmd_id / ch / action / result / state
+ * 链路保活：收到任意有效帧调用 Uplink_NotifyRx()；连续 3 个心跳周期无帧判离线。
+ * ts 时间戳来自 0x82 时间同步，未同步前上报 0。
+ */
 #include "app_uplink.h"
 #include "bsp_wifi_uart.h"
 #include "APP_relay.h"
@@ -47,11 +56,13 @@ typedef struct
     uint8_t valid;
 } uplink_snapshot_t;
 
+/* 上次上报的快照；Uplink_Init 中清零（valid=0），保证启动后第一帧必发 */
 static uplink_snapshot_t s_last_sent;
 
 static char s_json[320];
 
-static uint8_t relay_bitmap(void)
+/* 5 路继电器状态位图：bit0~4 对应继电器1~5（1=吸合）。app_downlink 也复用此函数 */
+uint8_t Uplink_GetRelayBitmap(void)
 {
     uint8_t mask = 0;
     for (uint8_t i = 0; i < RELAY_COUNT; i++)
@@ -61,6 +72,7 @@ static uint8_t relay_bitmap(void)
     return mask;
 }
 
+/* 采集一次传感器快照（变化检测与上报内容共用同一份数据） */
 static void snapshot_take(uplink_snapshot_t *s)
 {
     s->temp_x10 = (int)(g_env_temp * 10.0f);
@@ -69,7 +81,7 @@ static void snapshot_take(uplink_snapshot_t *s)
     s->soil[1] = (int)g_env_soil[1];
     s->soil[2] = (int)g_env_soil[2];
     s->human = (uint8_t)g_env_human;
-    s->relay = relay_bitmap();
+    s->relay = Uplink_GetRelayBitmap();
     s->valid = 1;
 }
 
@@ -86,20 +98,18 @@ static int snapshot_equal(const uplink_snapshot_t *a, const uplink_snapshot_t *b
     return 1;
 }
 
-static void build_sensor_json(char *buf, uint16_t size)
+/* 由快照生成 0x01 传感器帧 JSON（数值与变化检测使用同一份快照） */
+static void build_sensor_json(const uplink_snapshot_t *s, char *buf, uint16_t size)
 {
-    int t10 = (int)(g_env_temp * 10.0f);
-    int t_int = t10 / 10;
-    int t_dec = t10 % 10;
+    int t_int = s->temp_x10 / 10;
+    int t_dec = s->temp_x10 % 10;
     if (t_dec < 0) t_dec = -t_dec;
 
-    int h10 = (int)(g_env_humi * 10.0f);
-    int h_int = h10 / 10;
-    int h_dec = h10 % 10;
+    int h_int = s->humi_x10 / 10;
+    int h_dec = s->humi_x10 % 10;
     if (h_dec < 0) h_dec = -h_dec;
 
-    uint8_t rb = relay_bitmap();
-    uint8_t human = (uint8_t)g_env_human;
+    uint8_t human = s->human;
 
     snprintf(buf, size,
         "{\"ts\":%lu,\"dev\":\"%s\",\"sensors\":{\"temp\":%d.%d,\"humi\":%d.%d,"
@@ -108,11 +118,11 @@ static void build_sensor_json(char *buf, uint16_t size)
         "\"relay\":[%d,%d,%d,%d,%d]}",
         (unsigned long)Uplink_GetTime(), APP_DEV_NAME,
         t_int, t_dec, h_int, h_dec,
-        (int)g_env_soil[0], (int)g_env_soil[1], (int)g_env_soil[2],
+        s->soil[0], s->soil[1], s->soil[2],
         (int)human, (int)(human & 0x01u), (int)((human >> 1) & 0x01u),
-        (int)((rb >> 0) & 0x01u), (int)((rb >> 1) & 0x01u),
-        (int)((rb >> 2) & 0x01u), (int)((rb >> 3) & 0x01u),
-        (int)((rb >> 4) & 0x01u));
+        (int)((s->relay >> 0) & 0x01u), (int)((s->relay >> 1) & 0x01u),
+        (int)((s->relay >> 2) & 0x01u), (int)((s->relay >> 3) & 0x01u),
+        (int)((s->relay >> 4) & 0x01u));
 }
 
 void Uplink_Init(void)
@@ -144,11 +154,6 @@ void Uplink_NotifyRx(void)
     s_last_rx_tick = xTaskGetTickCount();
     s_link_online = 1;
     s_ever_online = 1;
-}
-
-uint8_t Uplink_IsOnline(void)
-{
-    return s_link_online;
 }
 
 uint8_t Uplink_GetLinkState(void)
@@ -207,6 +212,7 @@ void Uplink_Process(void)
     uplink_snapshot_t cur;
     snapshot_take(&cur);
 
+    /* 变化上报：数据与上次不同，且距上次上报至少 200ms（防止传感器抖动刷爆串口） */
     int changed = !snapshot_equal(&cur, &s_last_sent);
     int periodic_due = (now - s_last_report_tick) >= pdMS_TO_TICKS(s_report_ms);
     int change_due = changed &&
@@ -214,7 +220,7 @@ void Uplink_Process(void)
 
     if (periodic_due || change_due)
     {
-        build_sensor_json(s_json, sizeof(s_json));
+        build_sensor_json(&cur, s_json, sizeof(s_json));
         WifiUart_SendFrame(WIFI_MSG_SENSOR, Uplink_NextSeq(), s_json);
         s_last_report_tick = now;
         s_last_change_tick = now;
@@ -226,7 +232,7 @@ void Uplink_Process(void)
         s_last_heartbeat_tick = now;
         snprintf(s_json, sizeof(s_json),
                  "{\"state\":1,\"relay\":%d,\"fw\":\"%s\",\"uptime\":%lu}",
-                 (int)relay_bitmap(), APP_FW_VERSION,
+                 (int)cur.relay, APP_FW_VERSION,
                  (unsigned long)(now / (TickType_t)configTICK_RATE_HZ));
         WifiUart_SendFrame(WIFI_MSG_HEARTBEAT, Uplink_NextSeq(), s_json);
     }
