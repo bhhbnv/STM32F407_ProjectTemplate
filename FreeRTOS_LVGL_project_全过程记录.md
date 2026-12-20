@@ -301,7 +301,7 @@ FreeRTOS_LVGL_v11.3.0/
 | --- | --- |
 | `User/my_chinese_font.c` | `lv_font_conv 1.5.3` 重生成：符号表 + 卫响云，555 字形，729,331 字节 |
 | `Middlewares/LVGL/GUI/lvgl/lv_conf.h` | `LV_USE_PERF_MONITOR_POS` = `LV_ALIGN_TOP_RIGHT`（不再遮挡底部标签） |
-| `libraries/src/generated/gui_guider.h`、`setup_scr_screen.c` | `lv_ui` 加 `screen_label_mode`、`screen_sw_mode`；`screen_label_esp` 宽 200→130；新增模式标签 (132,230) 与模式开关 (188,229)（样式同 sw_1；检查=AI，未检查=云端） |
+| `libraries/src/generated/gui_guider.h`、`setup_scr_screen.c` | `lv_ui` 加 `screen_label_mode`、`screen_sw_mode`；`screen_label_esp` 宽 200→128；新增模式标签 (132,230) 与模式开关 (188,229)（样式同 sw_1；检查=AI，未检查=云端） |
 | `libraries/src/generated/events_init.c` | `screen_sw_mode` VALUE_CHANGED → `Uplink_RequestModeSet(checked ? 1 : 0)` |
 | `bsp/BSP_wifi_uart/bsp_wifi_uart.h` | 新类型 `WIFI_MSG_MODE_SET 0x05`（STM32→ESP32，`{"mode":0|1}`） |
 | `APP/app_uplink.h/.c` | `Uplink_RequestModeSet(mode)`：UI 事件写请求，`Uplink_Process` 发 0x05 帧后清零 |

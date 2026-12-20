@@ -505,12 +505,12 @@ void setup_scr_screen(lv_ui *ui)
     lv_obj_set_style_text_color(ui->screen_label_sats, lv_color_hex(0x000000), LV_PART_MAIN|LV_STATE_DEFAULT);
 
     // 6. ESP32 连接状态（12-19 新增；文字由 vTaskWifi 按 Uplink_GetLinkState() 更新）
-    //    宽度 130 给右侧的模式标签 + 模式开关让位
+    //    宽度 128（4..132）给右侧的模式标签（x=132）让位，外框不重叠
     ui->screen_label_esp = lv_label_create(ui->screen);
     lv_obj_set_style_text_font(ui->screen_label_esp, &my_chinese_font, 0);
     lv_label_set_text(ui->screen_label_esp, "ESP32: 未连接");
     lv_obj_set_pos(ui->screen_label_esp, 4, 230);
-    lv_obj_set_size(ui->screen_label_esp, 130, 18);
+    lv_obj_set_size(ui->screen_label_esp, 128, 18);
     lv_obj_set_style_text_color(ui->screen_label_esp, lv_color_hex(0x000000), LV_PART_MAIN|LV_STATE_DEFAULT);
 
     // 7. ESP32 运行模式切换（12-20 新增）：模式标签 + 开关

@@ -288,7 +288,7 @@ static uint8_t ui_set_label(lv_obj_t *label, const char *text)
 | 中部 | `screen_label_speed/date` | (4,94)(4,112) | 显示 人体1 / 人体2（0/1） |
 | 中部 | `screen_label_time` | (4,130) | GPS 时间；无数据时「状态: 模块无响应」 |
 | 中部 | `screen_label_gps/bds/glo/gal/sats` | y=146~210 | 四大卫星系统颗数 + 总数 |
-| 中下 | `screen_label_esp` | (4,230)，130×18 | 「ESP32: 未连接 / 连接正常 / 连接断开」（12-19 新增；12-20 加宽给模式控件让位） |
+| 中下 | `screen_label_esp` | (4,230)，128×18 | 「ESP32: 未连接 / 连接正常 / 连接断开」（12-19 新增；12-20 缩到 128 给模式控件让位） |
 | 中下 | `screen_label_mode` | (132,230)，48×18 | ESP32 模式标签：「云端」/「AI」（12-20 新增） |
 | 中下 | `screen_sw_mode` | (188,229)，45×20 | ESP32 模式开关：检查=AI，未检查=云端（12-20 新增） |
 | 底部 | `screen_sw_1/2/3/4` | y=253，x=10/67/124/181 | 4 个开关，控制继电器1~4（开=吸合 / 关=释放） |
@@ -656,7 +656,7 @@ EIDE 全量重建结果：Code=177436 RO-data=138736 RW-data=820 ZI-data=95044�
 
 - **缺字修复**：字库原本没有「响」「卫」，屏幕显示成「状态: 模块无应」「总计星数: 0 颗」。用 `lv_font_conv 1.5.3` 重生成 `User/my_chinese_font.c`（符号表 + 卫响云，555 字形，729,331 字节）。
 - **FPS 遮挡**：LVGL 性能监控默认在右下角（`LV_ALIGN_BOTTOM_RIGHT`），盖住了「继电器4」标签；`lv_conf.h` 增加 `LV_USE_PERF_MONITOR_POS = LV_ALIGN_TOP_RIGHT`。
-- **模式开关**：新增 `screen_sw_mode`（(188,229)，45×20）与 `screen_label_mode`（(132,230)，48×18，显示「云端」/「AI」）；开关事件调 `Uplink_RequestModeSet()`，`vTaskWifi` 发 0x05 帧；`app_downlink` 从 0x84 的 `mode` 字段取 ESP32 当前模式，`update_esp_mode_ui()` 同步开关与标签。`screen_label_esp` 宽度 200→130 让位。
+- **模式开关**：新增 `screen_sw_mode`（(188,229)，45×20）与 `screen_label_mode`（(132,230)，48×18，显示「云端」/「AI」）；开关事件调 `Uplink_RequestModeSet()`，`vTaskWifi` 发 0x05 帧；`app_downlink` 从 0x84 的 `mode` 字段取 ESP32 当前模式，`update_esp_mode_ui()` 同步开关与标签。`screen_label_esp` 宽度 200→128 让位。
 - **顶部数值 00.0 / 000 / 100**：属硬件/标定问题（DHT11 读不到、土壤探头未接或未按 `SoilRaw` 标定），非界面 bug；看 UART1 的 `[DHT11] err=N raw=...` 与 `SoilRaw:a,b,c` 继续查。
 
 ---
