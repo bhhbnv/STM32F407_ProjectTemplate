@@ -62,7 +62,7 @@
 | 执行器 | 继电器×5（PD0/PD1/PD3/PD4/PD5，低电平触发） |
 | 通信 | USART1 调试（PA9/PA10）、UART5 ESP32 网关（PC12/PD2）、USART3 GPS（PB10/PB11） |
 | 当前编译状态 | 0 Error / 0 Warning |
-| 固件占用（2026-12-20） | Code 177,436 B + RO 138,732 B ≈ 308.8 KB Flash；RW 824 B + ZI 95,048 B ≈ 93.6 KB RAM |
+| 固件占用（2026-12-20） | Code 177,452 B + RO 138,736 B ≈ 308.8 KB Flash；RW 820 B + ZI 95,044 B ≈ 93.6 KB RAM |
 | 构建时间 | 2026-12-20（`Objects/Project.hex`、`build/LVGL/Project.hex`） |
 
 ---
@@ -241,12 +241,16 @@ volatile uint8_t  g_env_human;   // 人体红外位图：bit0 = SR501-1，bit1 =
 UI 刷新统一通过 `freertos_app.c` 里的静态辅助函数完成，避免每个任务重复写判断与加锁：
 
 ```c
-/* UI 未就绪或息屏时跳过；否则持锁写标签。返回 1=已写入 */
+/* UI 未就绪或息屏时跳过；文本没变时不调 lv_label_set_text（避免 LVGL 堆反复 free/alloc） */
 static uint8_t ui_set_label(lv_obj_t *label, const char *text)
 {
     if (ui_ready != 1 || lcd_state != 1) return 0;
     if (xSemaphoreTake(xGuiMutex, portMAX_DELAY) != pdTRUE) return 0;
-    lv_label_set_text(label, text);
+    const char *cur = lv_label_get_text(label);
+    if (cur == NULL || strcmp(cur, text) != 0)
+    {
+        lv_label_set_text(label, text);
+    }
     xSemaphoreGive(xGuiMutex);
     return 1;
 }
@@ -254,6 +258,7 @@ static uint8_t ui_set_label(lv_obj_t *label, const char *text)
 
 - `ui_ready`：`setup_ui()` 完成后才置 1，防止在控件创建前访问空指针。
 - `lcd_state`：1 亮屏 / 0 息屏；息屏时数据任务不持锁、不刷屏，UI 任务也不跑 `lv_timer_handler()`。
+- 文本去抖：LVGL 8.2 的 `lv_label_set_text()` 每次调用都会 free + alloc 重设文本并对整个标签区域 `lv_obj_invalidate()`；`vTaskSensor` 每 20 ms 调 5 次，内容多数不变，改为 strcmp 相同就跳过，既省 CPU 也避免 LVGL 堆持续抖动。
 - `update_esp_link_label()`：按 `Uplink_GetLinkState()` 的状态变化刷 `screen_label_esp`（息屏时保持待更新，亮屏后补刷）。
 - `update_esp_mode_ui()`：按 0x84 里的 `mode`（`Downlink_GetEspMode()`）设置 `screen_sw_mode` 选中状态并刷 `screen_label_mode`（AI / 云端），用 `ui_set_switch()` 程序改开关状态（不触发 VALUE_CHANGED）。
 
@@ -577,16 +582,15 @@ static uint8_t ui_set_label(lv_obj_t *label, const char *text)
 | 输出 | `Objects/Project.axf`、`Objects/Project.hex` |
 | 器件包 | `.pack/Keil/STM32F4xx_DFP.2.17.1` |
 
-### 14.2 构建日志摘要（2026-12-20 审计整改后）
+### 14.2 构建日志摘要（2026-12-20，VS Code + EIDE）
 
 ```text
-Toolchain:  MDK-ARM Plus  Version: 5.43.0.0
-C Compiler: Armcc.exe V5.06 update 7 (build 960)
-Program Size: Code=177436  RO-data=138732  RW-data=824  ZI-data=95048
-".\Objects\Project.axf" - 0 Error(s), 0 Warning(s).
+Compiler:   Armcc.exe V5.06 update 7 (build 960)（EIDE unify_builder，目标 LVGL）
+Program Size: Code=177452  RO-data=138736  RW-data=820  ZI-data=95044
+0 Error / 0 Warning
 ```
 
-EIDE 全量重建结果：Code=177436 RO-data=138736 RW-data=820 ZI-data=95044（同一源码，链接器统计略有差异）。
+（同源码用 Keil `UV4 -b` 也曾验证 0 Error / 0 Warning：Code=177436 RO=138732 RW=824 ZI=95048；差值是 `ui_set_label` 文本去抖改动后只重编了 EIDE。）
 
 | 区域 | 占用 | 容量 |
 |---|---|---|
@@ -657,7 +661,14 @@ EIDE 全量重建结果：Code=177436 RO-data=138736 RW-data=820 ZI-data=95044�
 - **缺字修复**：字库原本没有「响」「卫」，屏幕显示成「状态: 模块无应」「总计星数: 0 颗」。用 `lv_font_conv 1.5.3` 重生成 `User/my_chinese_font.c`（符号表 + 卫响云，555 字形，729,331 字节）。
 - **FPS 遮挡**：LVGL 性能监控默认在右下角（`LV_ALIGN_BOTTOM_RIGHT`），盖住了「继电器4」标签；`lv_conf.h` 增加 `LV_USE_PERF_MONITOR_POS = LV_ALIGN_TOP_RIGHT`。
 - **模式开关**：新增 `screen_sw_mode`（(188,229)，45×20）与 `screen_label_mode`（(132,230)，48×18，显示「云端」/「AI」）；开关事件调 `Uplink_RequestModeSet()`，`vTaskWifi` 发 0x05 帧；`app_downlink` 从 0x84 的 `mode` 字段取 ESP32 当前模式，`update_esp_mode_ui()` 同步开关与标签。`screen_label_esp` 宽度 200→128 让位。
-- **顶部数值 00.0 / 000 / 100**：属硬件/标定问题（DHT11 读不到、土壤探头未接或未按 `SoilRaw` 标定），非界面 bug；看 UART1 的 `[DHT11] err=N raw=...` 与 `SoilRaw:a,b,c` 继续查。
+- **顶部数值**：DHT11 之前读不到是硬件/接线问题（12-20 下午实机已能读到 12.4C / 46.0%）；土壤1/2/3 = 100 属探头未接或未按 `SoilRaw` 标定，看 UART1 的 `[DHT11] err=N raw=...` 与 `SoilRaw:a,b,c`。
+
+### 15.11 12-20 晚：ui_set_label 文本去抖（实机「三行土壤3」）
+
+- **现象**：实机顶部第三行 `screen_label_7`（应显示「土壤1:」）显示成了「土壤3: 100」（三行都像 土壤3）。
+- **排查**：setup 的字符串字面量、`lv_ui` 字段偏移、`vTaskSensor` 传参（反汇编 + map）都正确；全部工程只有 setup 会写 `screen_label_7`，唯一可疑点是 LVGL 8.2 的 `lv_label_set_text()` 每次调用都会 free + alloc 重设文本并整块重绘——`vTaskSensor` 每 20 ms 调 5 次且内容多数不变，LVGL 堆（32KB TLSF）长期抖动。
+- **处理**：`ui_set_label()` 先 `strcmp(lv_label_get_text(label), text)`，相同就跳过 `lv_label_set_text()`；内容变化才写。顺带省 CPU、减少无效重绘。
+- **验证**：EIDE 重建 0 Error / 0 Warning，Code=177452 RO=138736 RW=820 ZI=95044；上机确认。
 
 ---
 

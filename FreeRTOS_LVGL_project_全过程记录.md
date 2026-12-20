@@ -43,7 +43,7 @@
 | 通信 | USART1 调试口（PA9/PA10，115200）、USART3 GPS（PB10/PB11，9600）、UART5 ESP32 网关（PC12/PD2，115200，二进制帧协议） |
 | 其他 | FT6336 触摸（软 I2C PD10/PE13 + PE2 INT）、SPI1 LCD、4 路 LED（PE4~PE7）、4 路实体按键 + 3 路 LCD 按键、背光 PWM（PB8/TIM4_CH3） |
 | 编译状态 | 0 Error(s) / 0 Warning(s)（Keil UV4 与 EIDE unify_builder 均验证） |
-| 最新编译结果（2026-12-20） | Code=177436 RO-data=138732 RW-data=824 ZI-data=95048（约 308.8 KB Flash / 93.6 KB RAM） |
+| 最新编译结果（2026-12-20） | Code=177452 RO-data=138736 RW-data=820 ZI-data=95044（约 308.8 KB Flash / 93.6 KB RAM） |
 | 项目详解文档 | `STM32F407_FreeRTOS_LVGL项目详解.md` |
 | 配套 ESP32 网关 | `..\ESP32-S3N16R8\`（ESP-IDF v5.3.6 工程，文档见该目录 `ESP32_S3N16R8网关项目详解.md` / `ESP32_S3N16R8网关全过程记录.md`） |
 | 备份 | `..\STM32F407_ProjectTemplate_备份_20261217`（12-17 改引脚前的完整快照，只保留这一份） |
@@ -312,6 +312,18 @@ FreeRTOS_LVGL_v11.3.0/
 - 顶部数值 00.0 / 000 / 100 = DHT11 读不到 + 土壤未接探头/未标定（硬件问题，看 UART1 的 `[DHT11] err` 与 `SoilRaw`），非界面 bug。
 - 构建：Keil 0 Error / 0 Warning，Code=177436 RO=138732 RW=824 ZI=95048；EIDE 全量重建 0/0（RO=138736 RW=820 ZI=95044）。
 
+### 12.6 实机「三行土壤3」：ui_set_label 文本去抖（12-20 晚）
+
+实机照片显示顶部第三行（`screen_label_7`，应显示「土壤1:」）变成了「土壤3: 100」（右侧数值 100 正常，表现为三行都是 土壤3）。源码/字库/反汇编都核对无误（`screen_label_7` 建界面时写「土壤1:」，全工程没有别处写它），判断是 LVGL 8.2 的 `lv_label_set_text()` **每次调用都 free + alloc 重设文本并整块重绘**——`vTaskSensor` 每 20 ms 调 5 次、内容基本不变，LVGL 堆（32KB TLSF）长期抖动所致。
+
+| 文件 | 改动 |
+| --- | --- |
+| `APP/freertos_app.c` | `ui_set_label()` 加文本去抖：`lv_label_get_text(label)` 与目标串 `strcmp` 相同就跳过 `lv_label_set_text()`，内容变了才写 |
+| 两份 md | 同步说明（7.3 代码段、14.2 尺寸、本节） |
+
+- 附带收益：CPU 占用下降（不再每 20 ms 整块重绘 5 个标签）。
+- EIDE 重建 0 Error / 0 Warning：Code=177452 RO=138736 RW=820 ZI=95044。待烧录确认。
+
 ---
 
 ## 十三、关键结论与遗留问题
@@ -322,7 +334,7 @@ FreeRTOS_LVGL_v11.3.0/
 - 5 个 FreeRTOS 任务：`vTaskUI`(3)、`vTaskKey`(4)、`vTaskSensor`(4)、`vTaskGPS`(4)、`vTaskWifi`(4)；共享快照 `g_env_temp/humi/soil[3]/human`。
 - UI 访问统一由 `ui_set_label()` 持 `xGuiMutex` 并判断 `ui_ready`/`lcd_state`。
 - 工具链：Keil MDK 5.43 + ARMCC V5.06 update 7；VS Code + EIDE 可用同一套 ARMCC 构建。
-- 最新编译（2026-12-20）：0 Error / 0 Warning，Code=177436 RO=138732 RW=824 ZI=95048。
+- 最新编译（2026-12-20）：0 Error / 0 Warning，Code=177452 RO=138736 RW=820 ZI=95044。
 - 12-20 起屏幕新增 ESP32 模式开关（`screen_sw_mode`，开=AI / 关=云端），经 0x05 帧通知 ESP32，0x84 的 `mode` 字段回同步。
 
 **待上机 / 遗留问题**：
@@ -353,6 +365,7 @@ FreeRTOS_LVGL_v11.3.0/
 | 12-20 | 审计整改（EIDE 全量重建） | 0 Error / 0 Warning | 176744 / 138020 / 820 / 95036 |
 | 12-20 | UI 缺字修复 + 模式开关（Keil） | 0 Error / 0 Warning | 177436 / 138732 / 824 / 95048 |
 | 12-20 | UI 缺字修复 + 模式开关（EIDE） | 0 Error / 0 Warning | 177436 / 138736 / 820 / 95044 |
+| 12-20 | ui_set_label 文本去抖（EIDE） | 0 Error / 0 Warning | 177452 / 138736 / 820 / 95044 |
 
 ---
 

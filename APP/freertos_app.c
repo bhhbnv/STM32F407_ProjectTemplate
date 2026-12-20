@@ -38,12 +38,19 @@ extern lv_ui guider_ui;
 /* ========================================================= */
 
 /* 线程安全地刷新一个 LVGL 标签：UI 未就绪或息屏时跳过。
- * 返回 1 表示已写入，0 表示本次未写（调用方可据此决定是否更新状态）。 */
+ * 文本没变时不调用 lv_label_set_text（LVGL 8.2 每次调用都会 free + alloc 重设文本并整块
+ * 重绘；vTaskSensor 每 20ms 刷 5 个标签，正文基本不变，重复调用既费 CPU 又造成 LVGL 堆
+ * 持续抖动），只在内容变化时才真正写入。
+ * 返回 1 表示已写入（或内容本来就一致），0 表示本次未写（UI 未就绪/息屏）。 */
 static uint8_t ui_set_label(lv_obj_t *label, const char *text)
 {
     if (ui_ready != 1 || lcd_state != 1) return 0;
     if (xSemaphoreTake(xGuiMutex, portMAX_DELAY) != pdTRUE) return 0;
-    lv_label_set_text(label, text);
+    const char *cur = lv_label_get_text(label);
+    if (cur == NULL || strcmp(cur, text) != 0)
+    {
+        lv_label_set_text(label, text);
+    }
     xSemaphoreGive(xGuiMutex);
     return 1;
 }
