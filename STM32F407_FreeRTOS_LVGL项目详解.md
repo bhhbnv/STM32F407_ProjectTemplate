@@ -1,7 +1,7 @@
 # STM32F407 FreeRTOS + LVGL 综合项目详解
 
 > 分析对象：`C:\Users\PaleYonder\Desktop\FreeRTOS_LVGL_v11.3.0\STM32F407_ProjectTemplate`（12-17 前原名 `FreeRTOS &LVGL_project 升级V11.3.0`）
-> 初稿：2026-12-13；最后更新：**2026-12-21（审计 P2 代码化：0x05 重试 + 模式标签即时反馈）**
+> 初稿：2026-12-13；最后更新：**2026-12-21（下行继电器指令同步屏幕开关）**
 > 文档定位：当前实现的说明书；按会话的变更时间线见同目录《FreeRTOS_LVGL_project_全过程记录.md》
 
 ---
@@ -215,7 +215,7 @@ int main(void)
 | `vTaskKey` | Key_Task | 4 | 256 | 1 KB | 20 ms | 扫描按键：KEY1~4 翻转 LED1~4；键值 5 切换亮/息屏（触摸休眠+背光） |
 | `vTaskSensor` | Sensor_Task | 4 | 512 | 2 KB | 20 ms | 读 3 路土壤/2 路人体红外并刷屏；DHT11 成功才更新温湿度 |
 | `vTaskGPS` | GPS_Task | 4 | 1024 | 4 KB | 1.5 s 超时 | 等待并解析 GPS，刷新时间与卫星颗数标签 |
-| `vTaskWifi` | Wifi_Task | 4 | 512 | 2 KB | 10 ms 轮询 | UART5 帧收发：`WifiUart_Feed` + `Downlink_Process/Uplink_Process`；刷 ESP32 状态标签；1 s 打印 UART1 调试行 |
+| `vTaskWifi` | Wifi_Task | 4 | 512 | 2 KB | 10 ms 轮询 | UART5 帧收发：`WifiUart_Feed` + `Downlink_Process/Uplink_Process`；刷 ESP32 状态标签、模式开关、继电器1~4 屏幕开关（`update_relay_ui()`）；1 s 打印 UART1 调试行 |
 
 > 栈大小以 **word（4 字节）** 为单位，1024 表示约 4 KB。
 
@@ -303,6 +303,7 @@ static uint8_t ui_set_label(lv_obj_t *label, const char *text)
 - 中部 4 个标签沿用 GPS 预留控件名（lat/lon/speed/date），实际显示土壤2/土壤3/人体1/人体2；`vTaskGPS` 不再写这 4 个标签。
 - `screen_sw_3/4`、`screen_label_3/4` 的创建块在 12-20 审计中整理为 1→2→3→4 顺序（参数未变）。
 - 底部 4 个开关**只控制继电器1~4**，不再控制 LED；继电器5 只能经下行帧 0x81（ch=5 或 ch=0）控制。
+- 12-21：屏幕开关与继电器是双向同步的——开关→继电器由 `events_init.c` 的 VALUE_CHANGED 回调完成；继电器→开关由 `vTaskWifi` 每轮调 `update_relay_ui()`，比对 `RELAY_Struct.Get(0..3)` 后把 `screen_sw_1~4` 的 `LV_STATE_CHECKED` 拨到一致（云端 0x81 指令、duration 到点自动 Off 都会触发；`lv_obj_add_state/clear_state` 不触发事件，不会二次操作继电器；息屏时不写、亮屏后补上）。继电器5 无屏幕控件。
 - 所有中文/℃ 标签统一使用内嵌字库 `my_chinese_font`。
 - 12-20：`screen_sw_mode` 切换 ESP32 运行模式（开=AI、关=云端），事件里只调用 `Uplink_RequestModeSet()`，由 `vTaskWifi` 发 0x05 帧；界面状态由 0x84 的 `mode` 字段经 `update_esp_mode_ui()` 同步（开关位置 + 标签文字）。12-21 起事件里先把 `screen_label_mode` 立即改为 "AI"/"云端" 并调 `App_ModeUi_Invalidate()`；0x05 带重试，未连接时翻转不生效，接通后由 0x84 同步回来。
 - 12-20：LVGL 性能监控（33 FPS / 50% CPU 小窗）通过 `lv_conf.h` 的 `LV_USE_PERF_MONITOR_POS = LV_ALIGN_TOP_RIGHT` 移到右上角，不再遮挡底部「继电器4」标签。
@@ -435,7 +436,8 @@ static uint8_t ui_set_label(lv_obj_t *label, const char *text)
 - 控制途径：
   - 屏幕底部开关 `screen_sw_1~4` 控制继电器1~4（开=吸合/关=释放，见 8.3）；
   - 下行帧 0x81 指令控制（ch=1~5 单路、ch=0 全部；action=on/off/toggle；duration_ms>0 到点自动 Off）；
-  - 上行 0x01 的 `relay[5]` 数组与 0x02 的 `relay` 位图反映实际状态。
+  - 上行 0x01 的 `relay[5]` 数组与 0x02 的 `relay` 位图反映实际状态；
+  - 继电器实际状态由 `vTaskWifi` 的 `update_relay_ui()` 回写到屏幕开关 `screen_sw_1~4`（只同步 1~4，继电器5 无控件）。
 - 12-17 晚曾用单字节命令 `0x05~0x09` / `0x55~0x99` 控制继电器——**历史方案，12-19 起已被帧协议取代**。
 
 ### 10.8 LED 与按键（`BSP_led.c`、`BSP_key.c`）
@@ -500,7 +502,7 @@ static uint8_t ui_set_label(lv_obj_t *label, const char *text)
   - `bsp/BSP_wifi_uart/`：`WifiUart_CRC16 / BuildFrame / SendFrame / Feed`（字节流状态机，可跨分片拼帧，异常字节自动重同步）；
   - `APP/app_uplink.c/.h`：传感器/心跳组帧、周期与变化上报、时间基准、ACK/执行结果、`Uplink_GetRelayBitmap()`、`Uplink_RequestModeSet()`（0x05 请求，`Uplink_Process` 发出；`send_mode_set()` 首发/重发共用，1 s 超时重发最多 3 次）、`Uplink_CheckEspModeReport()`（0x84 mode 确认/过滤）、`Uplink_IsModePending()`（0x05 在途判定）；
   - `APP/app_downlink.c/.h`：0x81/0x82/0x83/0x84 处理（0x84 解析 `mode` → 经 `Uplink_CheckEspModeReport()` 过滤/确认 → `Downlink_GetEspMode()`）、最简 JSON 字段扫描、duration 定时；
-  - `freertos_app.c` 的 `vTaskWifi`：收字节 → `WifiUart_Feed` → `Downlink_Process/Uplink_Process` → 刷 ESP32 状态标签与模式开关标签 → UART1 每秒调试行。
+  - `freertos_app.c` 的 `vTaskWifi`：收字节 → `WifiUart_Feed` → `Downlink_Process/Uplink_Process` → 刷 ESP32 状态标签与模式开关标签 → `update_relay_ui()` 把继电器1~4 状态同步到屏幕开关 → UART1 每秒调试行。
 - **ESP32 侧工程**：`..\ESP32-S3N16R8\`（ESP-IDF v5.3.6，含 `gw_link`/`gw_protocol`/`gw_cloud`/`gw_ai`/`gw_mode` 等）；接线：ESP32 GPIO18(RX)←PC12、GPIO17(TX)→PD2、共地。12-20 ESP32 侧已实现 0x05 处理（`handle_mode_set` → `gw_mode_set`）与 0x84 的 `mode` 字段。
 
 ### 10.11 GPS（`bsp_gps.c/.h`、`app_gps.h`）
@@ -535,6 +537,7 @@ static uint8_t ui_set_label(lv_obj_t *label, const char *text)
                 │  (3, 1024W)   │
                 └───────────────┘
    屏幕开关1~4 / 下行 0x81 ──► RELAY_Struct ──► 继电器1~5
+   继电器1~4 实际状态 ──► update_relay_ui()（vTaskWifi）──► 屏幕开关1~4
 ```
 
 - 所有写 LVGL 的地方都经 `ui_set_label()` 持 `xGuiMutex` 并检查 `ui_ready`/`lcd_state`。

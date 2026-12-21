@@ -330,6 +330,45 @@ static void update_esp_mode_ui(void)
     }
 }
 
+/* 把继电器1~4 的实际状态同步到屏幕底部开关 screen_sw_1~4。
+ * 云端下行 0x81 指令和 duration_ms 到点自动 Off 只改继电器引脚，不经过触摸事件，
+ * LVGL 开关不会自己变（lv_obj_add_state/clear_state 不触发 VALUE_CHANGED，也不会
+ * 反过来再调一次 RELAY_Struct）；所以 vTaskWifi 每轮比对继电器实际状态，有变化就把
+ * 开关拨到一致。继电器5 没有屏幕控件，不参与。
+ * 息屏时不写控件也不更新缓存，亮屏后下一次轮询自动补上。 */
+static void update_relay_ui(void)
+{
+    static uint8_t s_relay_shown = 0xFF;
+    lv_obj_t *sw[4] = {
+        guider_ui.screen_sw_1, guider_ui.screen_sw_2,
+        guider_ui.screen_sw_3, guider_ui.screen_sw_4
+    };
+
+    uint8_t bitmap = 0;
+    for (uint8_t i = 0; i < 4; i++)
+    {
+        if (RELAY_Struct.Get(i)) bitmap |= (uint8_t)(1u << i);
+    }
+    if (bitmap == s_relay_shown) return;
+    if (ui_ready != 1 || lcd_state != 1) return;
+    if (xSemaphoreTake(xGuiMutex, portMAX_DELAY) != pdTRUE) return;
+
+    /* 持锁后按继电器实际状态重新对齐，避免与触摸点击事件交错 */
+    uint8_t now_bitmap = 0;
+    for (uint8_t i = 0; i < 4; i++)
+    {
+        uint8_t on = RELAY_Struct.Get(i);
+        uint8_t checked = lv_obj_has_state(sw[i], LV_STATE_CHECKED) ? 1 : 0;
+        if (on) now_bitmap |= (uint8_t)(1u << i);
+        if (on == checked) continue;
+        if (on) lv_obj_add_state(sw[i], LV_STATE_CHECKED);
+        else    lv_obj_clear_state(sw[i], LV_STATE_CHECKED);
+    }
+
+    xSemaphoreGive(xGuiMutex);
+    s_relay_shown = now_bitmap;
+}
+
 static void vTaskWifi(void *pvParameters)
 {
     /* WIFI.Receive 单次最多拷贝 256 字节（BSP_wifi 的 RX 缓冲大小），缓冲必须够大 */
@@ -353,6 +392,7 @@ static void vTaskWifi(void *pvParameters)
 
         update_esp_link_label();
         update_esp_mode_ui();
+        update_relay_ui();
 
         /* UART1 调试口：每秒打印人体红外 + 三路土壤原始 ADC（标定用） */
         if( (xTaskGetTickCount() - xLastDebugTime) >= pdMS_TO_TICKS(1000) )

@@ -1,6 +1,6 @@
 # FreeRTOS & LVGL_project 升级V11.3.0 —— 项目全过程记录
 
-> 最后更新：2026-12-21（审计 P2 代码化：0x05 重试 + 模式标签即时反馈）
+> 最后更新：2026-12-21（下行继电器指令同步屏幕开关）
 > 项目路径：`C:\Users\PaleYonder\Desktop\FreeRTOS_LVGL_v11.3.0`（12-17 由原名 `FreeRTOS &LVGL_project 升级V11.3.0` 改名）
 > 文档定位：按会话记录变更时间线（结论为主）；当前实现细节见同目录《STM32F407_FreeRTOS_LVGL项目详解.md》
 > 说明：文中时间均为北京时间（UTC+8）
@@ -355,6 +355,20 @@ FreeRTOS_LVGL_v11.3.0/
 - 配套约定（已同步 ESP32 侧 paleyonder-d4）：ESP32 处理 0x05 成功后立即主动发一条 0x84 `{"online":N,"mode":N}`，正常情况下 STM32 几十 ms 内收到确认并停止重试，不必等 10 s 心跳。
 - EIDE 全量重建 0 Error / 0 Warning：Code=177668 RO=138736 RW=832 ZI=95048（未上机）。
 
+### 12.9 云端下行指令后屏幕开关不跟随：继电器状态同步 UI（12-21）
+
+现象：云端经 ESP32 下发 0x81 指令（如让继电器1 on）后，继电器实际已吸合（上行也能看到变化），但屏幕底部 `screen_sw_1~4` 不动。
+
+原因：`app_downlink` 的 `handle_cmd()`（0x81）和 `Downlink_Process()`（duration_ms 到点自动 Off）只调 `RELAY_Struct.On/Off/Toggle` 改引脚；LVGL 开关只有触摸事件才会变（`lv_obj_add_state/clear_state` 不触发 VALUE_CHANGED），全项目没有任何地方把继电器状态写回 `screen_sw_1~4`。屏幕开关控继电器是单向的。
+
+| 文件 | 改动 |
+| --- | --- |
+| `APP/freertos_app.c` | 新增 `update_relay_ui()`：每轮读 `RELAY_Struct.Get(0..3)` 打成位图，与上次已显示位图比对，有变化且 `ui_ready && lcd_state` 时持 `xGuiMutex`，把 `screen_sw_1~4` 的 `LV_STATE_CHECKED` 与继电器实际状态对齐（持锁内重新读继电器与开关状态，避免与触摸点击交错；不触发事件回调，不会二次操作继电器）；息屏时不写控件也不更新缓存，亮屏后下一轮自动补上。`vTaskWifi` 主循环里 `update_esp_mode_ui()` 之后调用 |
+| 两份 md | 本节 + 编译记录 + 最新编译尺寸同步 |
+
+- 覆盖范围：云端 0x81 on/off/toggle、ch=0 全开/全关、duration_ms 到点自动 Off、屏幕触摸本身——全部以继电器实际状态为准；继电器5 没有屏幕控件不参与同步。
+- EIDE 增量构建 0 Error / 0 Warning：Code=177872 RO=138732 RW=832 ZI=95048（未上机）。
+
 ---
 
 ## 十三、关键结论与遗留问题
@@ -365,7 +379,7 @@ FreeRTOS_LVGL_v11.3.0/
 - 5 个 FreeRTOS 任务：`vTaskUI`(3)、`vTaskKey`(4)、`vTaskSensor`(4)、`vTaskGPS`(4)、`vTaskWifi`(4)；共享快照 `g_env_temp/humi/soil[3]/human`。
 - UI 访问统一由 `ui_set_label()` 持 `xGuiMutex` 并判断 `ui_ready`/`lcd_state`。
 - 工具链：Keil MDK 5.43 + ARMCC V5.06 update 7；VS Code + EIDE 可用同一套 ARMCC 构建。
-- 最新编译（2026-12-21）：0 Error / 0 Warning，Code=177668 RO=138736 RW=832 ZI=95048。
+- 最新编译（2026-12-21）：0 Error / 0 Warning，Code=177872 RO=138732 RW=832 ZI=95048。
 - 12-20 起屏幕新增 ESP32 模式开关（`screen_sw_mode`，开=AI / 关=云端），经 0x05 帧通知 ESP32，0x84 的 `mode` 字段回同步。
 
 **待上机 / 遗留问题**：
@@ -399,6 +413,7 @@ FreeRTOS_LVGL_v11.3.0/
 | 12-20 | ui_set_label 文本去抖（EIDE） | 0 Error / 0 Warning | 177452 / 138736 / 820 / 95044 |
 | 12-21 | 审计 P2 模式确认窗口（EIDE） | 0 Error / 0 Warning | 177532 / 138736 / 828 / 95044 |
 | 12-21 | P2 代码化：0x05 重试 + 标签即时反馈（EIDE） | 0 Error / 0 Warning | 177668 / 138736 / 832 / 95048 |
+| 12-21 | 下行继电器指令同步屏幕开关（EIDE） | 0 Error / 0 Warning | 177872 / 138732 / 832 / 95048 |
 
 ---
 
