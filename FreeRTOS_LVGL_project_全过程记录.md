@@ -1,6 +1,6 @@
 # FreeRTOS & LVGL_project 升级V11.3.0 —— 项目全过程记录
 
-> 最后更新：2026-12-20（审计整改 + 界面修复 / ESP32 模式开关）
+> 最后更新：2026-12-21（审计 P2 代码化：0x05 重试 + 模式标签即时反馈）
 > 项目路径：`C:\Users\PaleYonder\Desktop\FreeRTOS_LVGL_v11.3.0`（12-17 由原名 `FreeRTOS &LVGL_project 升级V11.3.0` 改名）
 > 文档定位：按会话记录变更时间线（结论为主）；当前实现细节见同目录《STM32F407_FreeRTOS_LVGL项目详解.md》
 > 说明：文中时间均为北京时间（UTC+8）
@@ -42,8 +42,8 @@
 | 执行器 | 继电器×5（PD0/PD1/PD3/PD4/PD5，推挽输出，低电平触发，上电先置高） |
 | 通信 | USART1 调试口（PA9/PA10，115200）、USART3 GPS（PB10/PB11，9600）、UART5 ESP32 网关（PC12/PD2，115200，二进制帧协议） |
 | 其他 | FT6336 触摸（软 I2C PD10/PE13 + PE2 INT）、SPI1 LCD、4 路 LED（PE4~PE7）、4 路实体按键 + 3 路 LCD 按键、背光 PWM（PB8/TIM4_CH3） |
-| 编译状态 | 0 Error(s) / 0 Warning(s)（Keil UV4 与 EIDE unify_builder 均验证） |
-| 最新编译结果（2026-12-20） | Code=177452 RO-data=138736 RW-data=820 ZI-data=95044（约 308.8 KB Flash / 93.6 KB RAM） |
+| 编译状态 | 0 Error(s) / 0 Warning(s)（12-20 起以 EIDE unify_builder 为准） |
+| 最新编译结果（2026-12-21） | Code=177668 RO-data=138736 RW-data=832 ZI-data=95048（约 308.9 KB Flash / 93.6 KB RAM） |
 | 项目详解文档 | `STM32F407_FreeRTOS_LVGL项目详解.md` |
 | 配套 ESP32 网关 | `..\ESP32-S3N16R8\`（ESP-IDF v5.3.6 工程，文档见该目录 `ESP32_S3N16R8网关项目详解.md` / `ESP32_S3N16R8网关全过程记录.md`） |
 | 备份 | `..\STM32F407_ProjectTemplate_备份_20261217`（12-17 改引脚前的完整快照，只保留这一份） |
@@ -87,6 +87,7 @@ FreeRTOS_LVGL_v11.3.0/
 | 12-19 晚 | 会话九 | 配置 VS Code + EIDE 开发环境（AC5 构建、IntelliSense、调试/烧录） | EIDE 全量重建 0 Error / 0 Warning |
 | 12-19 晚 | 另一会话 | ESP32 侧网关迁移到 ESP-IDF v5.3.6，上机烧录 COM5 验证；Arduino 工程删除 | 见 ESP32 目录两份 md |
 | 12-20 | 会话十 | 代码审计整改：清理冗余/死代码、合并重复逻辑、注释规范化、光照文件移出构建；两份 md 精简同步；同日 UI 缺字修复 + FPS 窗挪位 + ESP32 模式开关（0x05 帧） | Keil 与 EIDE 均 0 Error / 0 Warning |
+| 12-21 | 会话十一 | 采纳审计 P2：0x05 发出后 1s 确认窗口内忽略与请求不符的旧 0x84 mode（防切模式瞬间闪回）；按用户指示升级为代码：0x05 1s 超时重发（最多 3 次）+ 模式标签即时反馈 + 失败回写 | EIDE 0 Error / 0 Warning |
 
 ---
 
@@ -324,6 +325,36 @@ FreeRTOS_LVGL_v11.3.0/
 - 附带收益：CPU 占用下降（不再每 20 ms 整块重绘 5 个标签）。
 - EIDE 重建 0 Error / 0 Warning：Code=177452 RO=138736 RW=820 ZI=95044。**12-20 晚用户烧录后顶部第三行恢复「土壤1:」，实机确认修复**（审计复验通过，无必改项）。
 
+### 12.7 审计 P2 采纳：0x05 模式确认窗口（12-21）
+
+审计会话 paleyonder-73 复核 d67d11d..HEAD 结论「无必改项」，附 3 条 P2 可选改进：取第 1 条做代码修复，第 2、3 条写进文档/注释。
+
+**P2-1 问题**：`vTaskWifi` 里 `Uplink_Process` 先发 0x02 心跳、再发 0x05。若翻 `screen_sw_mode` 那一轮正好赶上心跳到期，ESP32 会先按旧 mode 回 0x84、再处理 0x05；STM32 收到这条旧 0x84 后 `update_esp_mode_ui()` 会把开关连同「AI / 云端」标签拨回旧状态，直到下一次心跳（≤10 s）才纠正。窗口很小（每 10 s 约 ≤10 ms）但现象可见。
+
+| 文件 | 改动 |
+| --- | --- |
+| `APP/app_uplink.h/.c` | 发 0x05 后记录等待态（请求值 + tick，窗口 `UPLINK_MODE_SET_WAIT_MS`=1000 ms）；新增 `Uplink_CheckEspModeReport(mode)`：窗口内 `mode` 与请求不符→返回 0（忽略，在途旧心跳回包）；相符→确认并结束等待；超时→放弃等待此后一律接受。`Uplink_Init` 清等待态。文件头注补 0x05 |
+| `APP/app_downlink.c` | 0x84 的 `mode` 解析先过 `Uplink_CheckEspModeReport()` 再写 `s_esp_mode`；文件头 0x84 说明补 mode 字段 |
+| 两份 md | 10.10 类型表 / 模块划分 / 7 章 / 15.12 / 本节 / 编译记录同步 |
+
+**P2-2 / P2-3（当时先记为文档约定；同日按用户指示改为真正的代码实现，见 12.8）
+
+- EIDE 全量重建 0 Error / 0 Warning：Code=177532 RO=138736 RW=828 ZI=95044（+80 字节代码、+8 字节 RW 为等待态静态变量）。
+
+### 12.8 P2-2 / P2-3 代码化：0x05 重试 + 模式标签即时反馈（12-21）
+
+用户指示 P2 是大问题、必须真正改掉（不能只写文档）。把 12.7 的「1 s 确认窗口」升级为「待确认请求 + 重试」，并加开关即时反馈。
+
+| 文件 | 改动 |
+| --- | --- |
+| `APP/app_uplink.c/.h` | 等待态升级为待确认请求：`s_mode_pending` + 请求值 + 已重试次数 + deadline；发 0x05 后进入 pending；收到相符的 0x84 mode → 确认清 pending；每次等 1 s（`UPLINK_MODE_SET_WAIT_MS`）超时未确认 → 重发 0x05（新 seq），最多重发 3 次（`UPLINK_MODE_SET_MAX_RETRY`）；耗尽 → 清 pending，之后任何 0x84 都接受（靠心跳收敛）。窗口内不符的 0x84 仍忽略。抽出 `send_mode_set()` 供首发/重发共用；新增 `Uplink_IsModePending()`（排队未发 / 待确认 / 重试中都算在途） |
+| `APP/freertos_app.c/.h` | 新增 `App_ModeUi_Invalidate()`（置 `s_mode_ui_dirty`）；`update_esp_mode_ui()`：`Uplink_IsModePending()` 期间跳过（保持用户翻转后的显示）；dirty 时即使 mode 与上次显示相同也强制回写一次，请求失败/未连接时把开关和标签拨回实际模式 |
+| `libraries/src/generated/events_init.c` | `screen_sw_mode` VALUE_CHANGED：取 `lv_event_get_user_data(e)` 拿 `ui`，立即把 `screen_label_mode` 设为 "AI"/"云端"；调 `App_ModeUi_Invalidate()` + `Uplink_RequestModeSet()` |
+| 两份 md | 10.10 类型表/模块划分/7 章/8.2/15.12/本节/编译记录同步 |
+
+- 配套约定（已同步 ESP32 侧 paleyonder-d4）：ESP32 处理 0x05 成功后立即主动发一条 0x84 `{"online":N,"mode":N}`，正常情况下 STM32 几十 ms 内收到确认并停止重试，不必等 10 s 心跳。
+- EIDE 全量重建 0 Error / 0 Warning：Code=177668 RO=138736 RW=832 ZI=95048（未上机）。
+
 ---
 
 ## 十三、关键结论与遗留问题
@@ -334,7 +365,7 @@ FreeRTOS_LVGL_v11.3.0/
 - 5 个 FreeRTOS 任务：`vTaskUI`(3)、`vTaskKey`(4)、`vTaskSensor`(4)、`vTaskGPS`(4)、`vTaskWifi`(4)；共享快照 `g_env_temp/humi/soil[3]/human`。
 - UI 访问统一由 `ui_set_label()` 持 `xGuiMutex` 并判断 `ui_ready`/`lcd_state`。
 - 工具链：Keil MDK 5.43 + ARMCC V5.06 update 7；VS Code + EIDE 可用同一套 ARMCC 构建。
-- 最新编译（2026-12-20）：0 Error / 0 Warning，Code=177452 RO=138736 RW=820 ZI=95044。
+- 最新编译（2026-12-21）：0 Error / 0 Warning，Code=177668 RO=138736 RW=832 ZI=95048。
 - 12-20 起屏幕新增 ESP32 模式开关（`screen_sw_mode`，开=AI / 关=云端），经 0x05 帧通知 ESP32，0x84 的 `mode` 字段回同步。
 
 **待上机 / 遗留问题**：
@@ -366,6 +397,8 @@ FreeRTOS_LVGL_v11.3.0/
 | 12-20 | UI 缺字修复 + 模式开关（Keil） | 0 Error / 0 Warning | 177436 / 138732 / 824 / 95048 |
 | 12-20 | UI 缺字修复 + 模式开关（EIDE） | 0 Error / 0 Warning | 177436 / 138736 / 820 / 95044 |
 | 12-20 | ui_set_label 文本去抖（EIDE） | 0 Error / 0 Warning | 177452 / 138736 / 820 / 95044 |
+| 12-21 | 审计 P2 模式确认窗口（EIDE） | 0 Error / 0 Warning | 177532 / 138736 / 828 / 95044 |
+| 12-21 | P2 代码化：0x05 重试 + 标签即时反馈（EIDE） | 0 Error / 0 Warning | 177668 / 138736 / 832 / 95048 |
 
 ---
 

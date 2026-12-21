@@ -301,16 +301,33 @@ static void update_esp_link_label(void)
     }
 }
 
-/* 把 ESP32 上报的模式（0x84 的 mode 字段）同步到屏幕：模式开关位置 + 模式标签（AI / 云端） */
+/* 用户翻转模式开关（events_init.c，UI 任务）时置 1：下一次 0x84 到来时即使 mode 与
+ * 上次显示相同也强制回写一次（请求失败/未连接时把开关与标签拨回 ESP32 实际模式） */
+static volatile uint8_t s_mode_ui_dirty = 0;
+
+void App_ModeUi_Invalidate(void)
+{
+    s_mode_ui_dirty = 1;
+}
+
+/* 把 ESP32 上报的模式（0x84 的 mode 字段）同步到屏幕：模式开关位置 + 模式标签（AI / 云端）。
+ * 0x05 待确认期间（Uplink_IsModePending）不按旧值回写，保持用户翻转后的即时显示；
+ * 0x84 的旧 mode 已在 app_downlink 过滤；用户翻过开关（s_mode_ui_dirty）时强制回写一次。 */
 static void update_esp_mode_ui(void)
 {
     static int8_t s_shown_mode = -2;
+    if (Uplink_IsModePending()) return;
     int8_t mode = Downlink_GetEspMode();
-    if (mode < 0 || mode == s_shown_mode) return;
+    if (mode < 0) return;
+    if (mode == s_shown_mode && !s_mode_ui_dirty) return;
 
     uint8_t ok_sw = ui_set_switch(guider_ui.screen_sw_mode, (uint8_t)(mode == 1));
     uint8_t ok_lb = ui_set_label(guider_ui.screen_label_mode, (mode == 1) ? "AI" : "云端");
-    if (ok_sw && ok_lb) s_shown_mode = mode;
+    if (ok_sw && ok_lb)
+    {
+        s_shown_mode = mode;
+        s_mode_ui_dirty = 0;
+    }
 }
 
 static void vTaskWifi(void *pvParameters)

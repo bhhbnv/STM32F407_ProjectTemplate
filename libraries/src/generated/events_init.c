@@ -93,7 +93,15 @@ static void screen_sw_mode_event_handler (lv_event_t *e)
     {
         lv_obj_t * status_obj = lv_event_get_target(e);
         int status = lv_obj_has_state(status_obj, LV_STATE_CHECKED) ? true : false;
-        /* ESP32 模式开关：开=AI 模式，关=云端模式；请求由 vTaskWifi 发 0x05 帧 */
+        /* ESP32 模式开关：开=AI 模式，关=云端模式；请求由 vTaskWifi 发 0x05 帧（带重试，
+         * 收到相符 0x84 才确认）。标签先立即跟手；通知模式同步逻辑强制回写，
+         * 请求失败/未连接时由后续 0x84 把开关与标签一起拨回实际模式 */
+        lv_ui *ui = (lv_ui *)lv_event_get_user_data(e);
+        if (ui != NULL && ui->screen_label_mode != NULL)
+        {
+            lv_label_set_text(ui->screen_label_mode, status ? "AI" : "云端");
+        }
+        App_ModeUi_Invalidate();
         Uplink_RequestModeSet(status ? 1 : 0);
         break;
     }

@@ -16,7 +16,7 @@
  *        duration_ms > 0 时到点自动 Off（最长按 24h 截断）。
  *   0x82 时间同步：{"ts":Unix 秒} -> Uplink_SetTime()
  *   0x83 配置下发：{"report_ms","heartbeat_ms"} -> 改上报/心跳周期并回 ACK
- *   0x84 心跳应答：仅刷新链路保活（已在收到有效帧时完成）
+ *   0x84 心跳应答：刷新链路保活（已在收到有效帧时完成）；payload 的 mode 字段同步屏幕模式开关
  *   未知类型 / CRC 错误帧：回 NACK（result=3）
  *
  * 注意：payload 由 bsp_wifi_uart 的接收状态机在末尾补 '\0'，可直接按 C 字符串解析；
@@ -207,9 +207,14 @@ void Downlink_OnFrame(uint8_t type, uint16_t seq,
 
     case WIFI_MSG_HB_ACK:
     {
-        /* 链路保活已在收到有效帧时完成；payload 里的 mode（0=cloud 1=ai）用于同步屏幕模式开关 */
+        /* 链路保活已在收到有效帧时完成；payload 里的 mode（0=cloud 1=ai）用于同步屏幕模式开关。
+         * 0x05 刚发出时可能先到一条旧心跳 0x02 的回包（ESP32 尚未处理 0x05），由 Uplink_CheckEspModeReport 过滤 */
         long v = 0;
-        if (json_get_int(json, "mode", &v)) s_esp_mode = (v != 0) ? 1 : 0;
+        if (json_get_int(json, "mode", &v))
+        {
+            uint8_t m = (v != 0) ? 1u : 0u;
+            if (Uplink_CheckEspModeReport(m)) s_esp_mode = (int8_t)m;
+        }
         break;
     }
 

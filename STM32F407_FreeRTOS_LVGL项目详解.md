@@ -1,7 +1,7 @@
 # STM32F407 FreeRTOS + LVGL 综合项目详解
 
 > 分析对象：`C:\Users\PaleYonder\Desktop\FreeRTOS_LVGL_v11.3.0\STM32F407_ProjectTemplate`（12-17 前原名 `FreeRTOS &LVGL_project 升级V11.3.0`）
-> 初稿：2026-12-13；最后更新：**2026-12-20（审计整改 + 界面修复 / ESP32 模式开关）**
+> 初稿：2026-12-13；最后更新：**2026-12-21（审计 P2 代码化：0x05 重试 + 模式标签即时反馈）**
 > 文档定位：当前实现的说明书；按会话的变更时间线见同目录《FreeRTOS_LVGL_project_全过程记录.md》
 
 ---
@@ -260,7 +260,7 @@ static uint8_t ui_set_label(lv_obj_t *label, const char *text)
 - `lcd_state`：1 亮屏 / 0 息屏；息屏时数据任务不持锁、不刷屏，UI 任务也不跑 `lv_timer_handler()`。
 - 文本去抖：LVGL 8.2 的 `lv_label_set_text()` 每次调用都会 free + alloc 重设文本并对整个标签区域 `lv_obj_invalidate()`；`vTaskSensor` 每 20 ms 调 5 次，内容多数不变，改为 strcmp 相同就跳过，既省 CPU 也避免 LVGL 堆持续抖动。
 - `update_esp_link_label()`：按 `Uplink_GetLinkState()` 的状态变化刷 `screen_label_esp`（息屏时保持待更新，亮屏后补刷）。
-- `update_esp_mode_ui()`：按 0x84 里的 `mode`（`Downlink_GetEspMode()`）设置 `screen_sw_mode` 选中状态并刷 `screen_label_mode`（AI / 云端），用 `ui_set_switch()` 程序改开关状态（不触发 VALUE_CHANGED）。
+- `update_esp_mode_ui()`：按 0x84 里的 `mode`（`Downlink_GetEspMode()`）设置 `screen_sw_mode` 选中状态并刷 `screen_label_mode`（AI / 云端），用 `ui_set_switch()` 程序改开关状态（不触发 VALUE_CHANGED）。0x05 待确认期间（`Uplink_IsModePending()`）跳过，保持用户翻转后的即时显示；用户翻过开关会置 `s_mode_ui_dirty`（`App_ModeUi_Invalidate()`），使下一次 0x84 即使 mode 与上次显示相同也强制回写一次（请求失败/未连接时拨回实际模式）。
 
 ---
 
@@ -304,7 +304,7 @@ static uint8_t ui_set_label(lv_obj_t *label, const char *text)
 - `screen_sw_3/4`、`screen_label_3/4` 的创建块在 12-20 审计中整理为 1→2→3→4 顺序（参数未变）。
 - 底部 4 个开关**只控制继电器1~4**，不再控制 LED；继电器5 只能经下行帧 0x81（ch=5 或 ch=0）控制。
 - 所有中文/℃ 标签统一使用内嵌字库 `my_chinese_font`。
-- 12-20：`screen_sw_mode` 切换 ESP32 运行模式（开=AI、关=云端），事件里只调用 `Uplink_RequestModeSet()`，由 `vTaskWifi` 发 0x05 帧；界面状态由 0x84 的 `mode` 字段经 `update_esp_mode_ui()` 同步（开关位置 + 标签文字）。
+- 12-20：`screen_sw_mode` 切换 ESP32 运行模式（开=AI、关=云端），事件里只调用 `Uplink_RequestModeSet()`，由 `vTaskWifi` 发 0x05 帧；界面状态由 0x84 的 `mode` 字段经 `update_esp_mode_ui()` 同步（开关位置 + 标签文字）。12-21 起事件里先把 `screen_label_mode` 立即改为 "AI"/"云端" 并调 `App_ModeUi_Invalidate()`；0x05 带重试，未连接时翻转不生效，接通后由 0x84 同步回来。
 - 12-20：LVGL 性能监控（33 FPS / 50% CPU 小窗）通过 `lv_conf.h` 的 `LV_USE_PERF_MONITOR_POS = LV_ALIGN_TOP_RIGHT` 移到右上角，不再遮挡底部「继电器4」标签。
 
 ### 8.3 事件绑定（`events_init.c`）
@@ -482,11 +482,11 @@ static uint8_t ui_set_label(lv_obj_t *label, const char *text)
 | `0x02` | STM32→ESP32 | 心跳/状态 | 每 10 s：`{"state":1,"relay":位图,"fw":"1.0.0","uptime":秒}`；ESP32 必须回 0x84 |
 | `0x03` | STM32→ESP32 | 指令应答 | `{"cmd_id":"...","result":0}`（seq 沿用指令帧） |
 | `0x04` | STM32→ESP32 | 执行结果 | `{"ts":..,"cmd_id":..,"ch":..,"action":"..","result":0,"state":..}` |
-| `0x05` | STM32→ESP32 | 模式设置 | `{"mode":0\|1}`（0=cloud 1=ai，12-20 新增）：ESP32 调 `gw_mode_set()` 切模式并写 NVS；由屏幕 `screen_sw_mode` 触发 |
+| `0x05` | STM32→ESP32 | 模式设置 | `{"mode":0\|1}`（0=cloud 1=ai，12-20 新增）：ESP32 调 `gw_mode_set()` 切模式并写 NVS；由屏幕 `screen_sw_mode` 触发。**确认与重试**（12-21）：发出后进入待确认，收到与请求相符的 0x84 mode 即确认；1 s 超时未确认则重发（新 seq），最多重发 3 次；重试耗尽仍未确认→放弃等待，之后任何 0x84 都接受（靠心跳收敛）。等待期间与请求不符的 0x84 mode 视为在途旧心跳回包，忽略。ESP32 侧约定处理 0x05 成功后立即主动发一条 0x84 作为确认。未连接时翻转开关不会生效，接通后由 0x84 自动同步 |
 | `0x81` | ESP32→STM32 | 执行器指令 | `{"cmd_id":"..","ch":1~5 或 0=全部,"action":"on/off/toggle","duration_ms":0}` |
 | `0x82` | ESP32→STM32 | 时间同步 | `{"ts":Unix秒}`，校准 `Uplink_GetTime()`（未同步时 ts=0） |
 | `0x83` | ESP32→STM32 | 配置下发 | `{"report_ms":..,"heartbeat_ms":..}`，限幅后生效，回 ACK |
-| `0x84` | ESP32→STM32 | 心跳应答 | `{"online":N,"mode":0\|1}`：刷新链路保活；`mode` 同步屏幕模式开关/标签（12-20 加） |
+| `0x84` | ESP32→STM32 | 心跳应答 | `{"online":N,"mode":0\|1}`：刷新链路保活；`mode` 同步屏幕模式开关/标签（12-20 加）。0x05 待确认期间与请求不符的 mode 被忽略（在途旧心跳回包），相符的即为 0x05 的确认（12-21 加） |
 
 - **0x01 载荷示例**：
 
@@ -498,8 +498,8 @@ static uint8_t ui_set_label(lv_obj_t *label, const char *text)
 - **链路状态**：收到任意有效帧调用 `Uplink_NotifyRx()`；连续 3 个心跳周期（默认 30 s）无有效帧判离线。`Uplink_GetLinkState()` 返回 0 未连接 / 1 连接正常 / 2 连接断开，`vTaskWifi` 状态变化时刷 `screen_label_esp`。
 - **模块划分**：
   - `bsp/BSP_wifi_uart/`：`WifiUart_CRC16 / BuildFrame / SendFrame / Feed`（字节流状态机，可跨分片拼帧，异常字节自动重同步）；
-  - `APP/app_uplink.c/.h`：传感器/心跳组帧、周期与变化上报、时间基准、ACK/执行结果、`Uplink_GetRelayBitmap()`、`Uplink_RequestModeSet()`（0x05 请求，`Uplink_Process` 发出）；
-  - `APP/app_downlink.c/.h`：0x81/0x82/0x83/0x84 处理（0x84 解析 `mode` → `Downlink_GetEspMode()`）、最简 JSON 字段扫描、duration 定时；
+  - `APP/app_uplink.c/.h`：传感器/心跳组帧、周期与变化上报、时间基准、ACK/执行结果、`Uplink_GetRelayBitmap()`、`Uplink_RequestModeSet()`（0x05 请求，`Uplink_Process` 发出；`send_mode_set()` 首发/重发共用，1 s 超时重发最多 3 次）、`Uplink_CheckEspModeReport()`（0x84 mode 确认/过滤）、`Uplink_IsModePending()`（0x05 在途判定）；
+  - `APP/app_downlink.c/.h`：0x81/0x82/0x83/0x84 处理（0x84 解析 `mode` → 经 `Uplink_CheckEspModeReport()` 过滤/确认 → `Downlink_GetEspMode()`）、最简 JSON 字段扫描、duration 定时；
   - `freertos_app.c` 的 `vTaskWifi`：收字节 → `WifiUart_Feed` → `Downlink_Process/Uplink_Process` → 刷 ESP32 状态标签与模式开关标签 → UART1 每秒调试行。
 - **ESP32 侧工程**：`..\ESP32-S3N16R8\`（ESP-IDF v5.3.6，含 `gw_link`/`gw_protocol`/`gw_cloud`/`gw_ai`/`gw_mode` 等）；接线：ESP32 GPIO18(RX)←PC12、GPIO17(TX)→PD2、共地。12-20 ESP32 侧已实现 0x05 处理（`handle_mode_set` → `gw_mode_set`）与 0x84 的 `mode` 字段。
 
@@ -582,19 +582,19 @@ static uint8_t ui_set_label(lv_obj_t *label, const char *text)
 | 输出 | `Objects/Project.axf`、`Objects/Project.hex` |
 | 器件包 | `.pack/Keil/STM32F4xx_DFP.2.17.1` |
 
-### 14.2 构建日志摘要（2026-12-20，VS Code + EIDE）
+### 14.2 构建日志摘要（2026-12-21，VS Code + EIDE）
 
 ```text
 Compiler:   Armcc.exe V5.06 update 7 (build 960)（EIDE unify_builder，目标 LVGL）
-Program Size: Code=177452  RO-data=138736  RW-data=820  ZI-data=95044
+Program Size: Code=177668  RO-data=138736  RW-data=832  ZI-data=95048
 0 Error / 0 Warning
 ```
 
-（同源码用 Keil `UV4 -b` 也曾验证 0 Error / 0 Warning：Code=177436 RO=138732 RW=824 ZI=95048；差值是 `ui_set_label` 文本去抖改动后只重编了 EIDE。）
+（同源码用 Keil `UV4 -b` 曾验证 0 Error / 0 Warning：Code=177436 RO=138732 RW=824 ZI=95048（12-20 模式开关版）；此后 EIDE 与 Keil 未再同步复跑，只认 EIDE 构建。）
 
 | 区域 | 占用 | 容量 |
 |---|---|---|
-| Flash（Code + RO） | ≈ 307.4 KB | 512 KB |
+| Flash（Code + RO） | ≈ 308.9 KB | 512 KB |
 | RAM（RW + ZI） | ≈ 93.6 KB | 128 KB |
 
 ### 14.3 构建产物
@@ -669,6 +669,17 @@ Program Size: Code=177452  RO-data=138736  RW-data=820  ZI-data=95044
 - **排查**：setup 的字符串字面量、`lv_ui` 字段偏移、`vTaskSensor` 传参（反汇编 + map）都正确；全部工程只有 setup 会写 `screen_label_7`。**根因（已实机确认）**：LVGL 8.2 的 `lv_label_set_text()` 每次调用都会 free + alloc 重设文本并整块重绘，`vTaskSensor` 每 20 ms 调 5 次且内容多数不变，造成 LVGL 堆（32KB TLSF）长期抖动、标签文本被异常改写。
 - **处理**：`ui_set_label()` 先 `strcmp(lv_label_get_text(label), text)`，相同就跳过 `lv_label_set_text()`；内容变化才写。顺带省 CPU、减少无效重绘。
 - **验证**：EIDE 重建 0 Error / 0 Warning，Code=177452 RO=138736 RW=820 ZI=95044；**12-20 晚用户烧录后顶部第三行恢复「土壤1:」，实机确认修复**。若以后再复现，按：① 在 `ui_set_label()` 临时打印 label/旧 text/新 text 指针 ② 开 `LV_USE_MEM_MONITOR` 看堆 max_used/frag_pct，必要时 `LV_MEM_SIZE` 32KB→40/48KB ③ 查字库 glyph 映射 ④ 核对 label_7 与 label_lon 位置无重叠。
+
+### 15.12 12-21 审计 P2 代码化：0x05 重试 + 模式标签即时反馈
+
+- **问题**：`vTaskWifi` 中 `Uplink_Process` 先发 0x02 心跳、后发 0x05。翻 `screen_sw_mode` 那一轮若正好心跳到期，ESP32 先按旧 mode 回 0x84 再处理 0x05；STM32 收到旧 0x84 会让 `update_esp_mode_ui()` 把开关和「AI / 云端」标签拨回旧状态，直到下一次心跳（≤10 s）才纠正。另一问题：0x05 丢了没有任何重试，且标签要等 0x84 才变。
+- **处理**：
+  - `app_uplink.c` 待确认请求：发 0x05 后进入 pending（请求值 + 重试计数 + deadline）；收到相符 0x84 mode → 确认清除；每次等 1 s 超时未确认 → 重发 0x05（`UPLINK_MODE_SET_WAIT_MS=1000`，最多重发 `UPLINK_MODE_SET_MAX_RETRY=3` 次）；耗尽 → 清 pending，之后任何 0x84 都接受。
+  - `app_downlink.c` 0x84 的 `mode` 先经 `Uplink_CheckEspModeReport()`：pending 期间不符者忽略（在途旧心跳回包），相符者确认。
+  - `events_init.c` `screen_sw_mode` 事件：`lv_event_get_user_data(e)` 拿 `ui`，立即 `lv_label_set_text(screen_label_mode, "AI"/"云端")`，并调 `App_ModeUi_Invalidate()`。
+  - `freertos_app.c` `update_esp_mode_ui()`：`Uplink_IsModePending()` 期间跳过；`s_mode_ui_dirty` 时（用户翻过开关）即使 mode 与上次显示相同也强制回写一次，请求失败/未连接时把开关+标签拨回实际模式。
+- **配套**：ESP32 侧处理 0x05 成功后立即主动回一条 0x84 作为确认（已由审计会话同步 ESP32 侧），正常几十 ms 确认并停止重试。
+- **验证**：EIDE 全量重建 0 Error / 0 Warning，Code=177668 RO=138736 RW=832 ZI=95048（未上机）。
 
 ---
 

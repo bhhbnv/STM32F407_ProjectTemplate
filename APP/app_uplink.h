@@ -35,7 +35,17 @@ void Uplink_SendAck(uint16_t seq, const char *cmd_id, int result);
 void Uplink_SendExecResult(const char *cmd_id, uint8_t ch, const char *action,
                            int result, uint32_t state);
 
-/* 0x05 模式设置请求（屏幕模式开关调用；0=cloud 1=ai）：下一轮 Uplink_Process 发出 */
+/* 0x05 模式设置请求（屏幕模式开关调用；0=cloud 1=ai）：下一轮 Uplink_Process 发出。
+ * 发出后等与请求相符的 0x84 mode 确认，1s 超时重发（最多 3 次）；重试耗尽后靠 0x84 心跳收敛。
+ * 未连接时翻转开关不会生效，接通后由 0x84 自动同步。 */
 void Uplink_RequestModeSet(uint8_t mode);
+
+/* 0x84 的 mode 过滤：0x05 待确认期间忽略与请求不符的旧 mode（在途旧心跳回包），
+ * 与请求相符即确认；返回 1=接受这次上报 0=忽略。由 app_downlink 的 0x84 处理调用 */
+uint8_t Uplink_CheckEspModeReport(uint8_t mode);
+
+/* 是否有 0x05 模式请求在途（已排队未发 / 已发出待确认 / 重试中）：
+ * 期间界面保持用户翻转后的显示，不按旧 0x84 回写；重试耗尽后返回 0，由 0x84 回写实际模式 */
+uint8_t Uplink_IsModePending(void);
 
 #endif /* _APP_UPLINK_H_ */

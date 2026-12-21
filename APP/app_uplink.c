@@ -4,6 +4,8 @@
  *   0x02 心跳：周期 10s（state/relay/fw/uptime），ESP32 每条都必须回 0x84
  *   0x03 指令 ACK：seq 沿用下行指令帧的 seq
  *   0x04 执行结果：cmd_id / ch / action / result / state
+ *   0x05 模式设置：屏幕开关触发，{"mode":0|1}；发出后等相符的 0x84 mode 确认，
+ *        1s 超时重发（最多 3 次），重试耗尽后靠心跳 0x84 收敛
  * 链路保活：收到任意有效帧调用 Uplink_NotifyRx()；连续 3 个心跳周期无帧判离线。
  * ts 时间戳来自 0x82 时间同步，未同步前上报 0。
  */
@@ -48,6 +50,18 @@ static uint8_t s_time_valid = 0;
 
 /* 0x05 模式设置请求：0xFF=无请求；由屏幕开关事件（UI 任务）写入，Uplink_Process 发出后清零 */
 static volatile uint8_t s_mode_req = 0xFF;
+
+/* 0x05 待确认请求（0x05 本身没有 ACK，靠 ESP32 回的 0x84 mode 确认）：
+ * 发出后进入 pending（记请求值 + deadline）；收到与请求相符的 0x84 mode 即确认清除；
+ * 每次等待 UPLINK_MODE_SET_WAIT_MS（1s）超时未确认 -> 重发 0x05，最多重发 UPLINK_MODE_SET_MAX_RETRY 次；
+ * 重试耗尽仍未确认 -> 清 pending（之后任何 0x84 都接受，靠心跳收敛）。
+ * 等待期间收到与请求不符的 mode 视为旧心跳应答在途（0x05 之前发出的 0x02 的回包），忽略。 */
+#define UPLINK_MODE_SET_WAIT_MS    1000u
+#define UPLINK_MODE_SET_MAX_RETRY  3u
+static uint8_t    s_mode_pending = 0;        /* 1 = 0x05 已发出、正在等相符的 0x84 确认 */
+static uint8_t    s_mode_pending_value = 0;  /* 正在确认的模式：0=cloud 1=ai */
+static uint8_t    s_mode_retry = 0;          /* 已重发次数（不含首次发送） */
+static TickType_t s_mode_deadline = 0;       /* 下次重发/放弃等待的时刻 */
 
 typedef struct
 {
@@ -144,6 +158,10 @@ void Uplink_Init(void)
     s_time_tick = 0;
     s_time_valid = 0;
     s_mode_req = 0xFF;
+    s_mode_pending = 0;
+    s_mode_pending_value = 0;
+    s_mode_retry = 0;
+    s_mode_deadline = 0;
     memset(&s_last_sent, 0, sizeof(s_last_sent));
 }
 
@@ -194,6 +212,13 @@ void Uplink_SetHeartbeatPeriod(uint32_t ms)
     s_heartbeat_ms = ms;
 }
 
+/* 发送一帧 0x05 模式设置（首次发送与超时重发共用） */
+static void send_mode_set(uint8_t mode)
+{
+    snprintf(s_json, sizeof(s_json), "{\"mode\":%u}", (unsigned int)mode);
+    WifiUart_SendFrame(WIFI_MSG_MODE_SET, Uplink_NextSeq(), s_json);
+}
+
 void Uplink_Process(void)
 {
     TickType_t now = xTaskGetTickCount();
@@ -241,13 +266,30 @@ void Uplink_Process(void)
         WifiUart_SendFrame(WIFI_MSG_HEARTBEAT, Uplink_NextSeq(), s_json);
     }
 
-    /* 0x05 模式设置请求（屏幕开关→ESP32）：发出后清除 */
+    /* 0x05 模式设置请求（屏幕开关→ESP32）：发出后清除并进入待确认状态 */
     if (s_mode_req != 0xFF)
     {
         uint8_t mode = s_mode_req;
         s_mode_req = 0xFF;
-        snprintf(s_json, sizeof(s_json), "{\"mode\":%u}", (unsigned int)mode);
-        WifiUart_SendFrame(WIFI_MSG_MODE_SET, Uplink_NextSeq(), s_json);
+        send_mode_set(mode);
+        s_mode_pending = 1;
+        s_mode_pending_value = mode;
+        s_mode_retry = 0;
+        s_mode_deadline = now + pdMS_TO_TICKS(UPLINK_MODE_SET_WAIT_MS);
+    }
+    else if (s_mode_pending && (int32_t)(now - s_mode_deadline) >= 0)
+    {
+        /* 等待确认超时：重发 0x05，重试耗尽则放弃等待（之后任何 0x84 都接受） */
+        if (s_mode_retry < UPLINK_MODE_SET_MAX_RETRY)
+        {
+            s_mode_retry++;
+            send_mode_set(s_mode_pending_value);
+            s_mode_deadline = now + pdMS_TO_TICKS(UPLINK_MODE_SET_WAIT_MS);
+        }
+        else
+        {
+            s_mode_pending = 0;
+        }
     }
 }
 
@@ -255,6 +297,24 @@ void Uplink_Process(void)
 void Uplink_RequestModeSet(uint8_t mode)
 {
     s_mode_req = (mode != 0) ? 1u : 0u;
+}
+
+/* 0x84 收到 mode 时调用：返回 1=接受这次上报，0=忽略（0x05 待确认期间的旧 mode） */
+uint8_t Uplink_CheckEspModeReport(uint8_t mode)
+{
+    if (!s_mode_pending) return 1;
+    if (mode == s_mode_pending_value)
+    {
+        s_mode_pending = 0;   /* ESP32 已切到请求的模式：确认 */
+        return 1;
+    }
+    return 0;                 /* 待确认期间与请求不符：在途旧心跳回包，忽略 */
+}
+
+/* 是否有 0x05 模式请求在途（已排队未发 / 已发出待确认 / 重试中） */
+uint8_t Uplink_IsModePending(void)
+{
+    return (s_mode_req != 0xFF || s_mode_pending) ? 1u : 0u;
 }
 
 void Uplink_SendAck(uint16_t seq, const char *cmd_id, int result)
