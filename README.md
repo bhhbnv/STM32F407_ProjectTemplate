@@ -1,13 +1,13 @@
 # STM32F407 智慧农业终端（FreeRTOS V11.3.0 + LVGL 8.2.0）
 
-本工程是《新大陆云平台网关接入需求文档》的 **STM32 侧** 实现：以 **STM32F407VETx** 为主控，基于 **STM32F4xx 标准外设库（StdPeriph）**，在 **FreeRTOS V11.3.0** 上运行 **LVGL 8.2.0**，驱动一块 240×320 SPI 电容触摸屏。板端采集温湿度、3 路土壤湿度、2 路人体红外，解析 GPS 定位，驱动 5 路继电器；并通过 UART5 二进制帧协议与 ESP32-S3 网关（配套工程：[bhhbnv/ESP32-S3N16R8](https://github.com/bhhbnv/ESP32-S3N16R8)）通信，由网关上报新大陆云平台并接收云端 / AI 下发的控制指令。
+本工程是《新大陆云平台网关接入需求文档》的 **STM32 侧** 实现：以 **STM32F407VGT6** 为主控，基于 **STM32F4xx 标准外设库（StdPeriph）**，在 **FreeRTOS V11.3.0** 上运行 **LVGL 8.2.0**，驱动一块 240×320 SPI 电容触摸屏。板端采集温湿度、3 路土壤湿度、2 路人体红外，解析 GPS 定位，驱动 5 路继电器；并通过 UART5 二进制帧协议与 ESP32-S3 网关（配套工程：[bhhbnv/ESP32-S3N16R8](https://github.com/bhhbnv/ESP32-S3N16R8)）通信，由网关上报新大陆云平台并接收云端 / AI 下发的控制指令。
 
-- 主控：**STM32F407VETx**（Cortex-M4F，512 KB Flash / 128 KB SRAM，100 引脚）
+- 主控：**STM32F407VGT6**（Cortex-M4F，1 MB Flash / 128 KB SRAM，100 引脚）
 - 固件库：STM32F4xx 标准外设库（非 HAL）
 - RTOS：**FreeRTOS V11.3.0**（抢占式调度，`heap_4`，tick 1000 Hz）
 - GUI：**LVGL 8.2.0**（16 位色，UI 由 NXP GUI Guider 生成，自定义中文点阵字库）
 - 开发环境：Keil MDK 5.43 + ARMCC V5.06 update 7（AC5）；日常开发用 VS Code + EIDE
-- 当前构建：0 Error / 0 Warning；Flash 约 309 KB / 512 KB，RAM 约 94 KB / 128 KB
+- 当前构建：0 Error / 0 Warning；Flash 约 309 KB / 1 MB（30.2%），RAM 约 94 KB / 128 KB
 
 ---
 
@@ -107,7 +107,7 @@ STM32F407_ProjectTemplate/
 │  中间件 / 系统层                                             │
 │  FreeRTOS V11.3.0   LVGL 8.2.0   StdPeriph   CMSIS           │
 ├──────────────────────────────────────────────────────────────┤
-│  硬件层 STM32F407VETx + 外设模块                              │
+│  硬件层 STM32F407VGT6 + 外设模块                              │
 └──────────────────────────────────────────────────────────────┘
 ```
 
@@ -183,7 +183,7 @@ unify_builder.exe -p build\LVGL\builder.params --rebuild   # 全量约 8~19 秒
 
 ### 6.2 Keil MDK
 
-- 打开 `project/MDK(V5)/Project.uvprojx`，Target = `LVGL`，Device = `STM32F407VETx`，编译器 ARMCC V5.06 update 7（AC5），-O3 / C99，宏 `USE_STDPERIPH_DRIVER, STM32F40_41xxx, NDEBUG`
+- 打开 `project/MDK(V5)/Project.uvprojx`，Target = `LVGL`，Device = `STM32F407VGTx`，编译器 ARMCC V5.06 update 7（AC5），-O3 / C99，宏 `USE_STDPERIPH_DRIVER, STM32F40_41xxx, NDEBUG`
 - 编译：`Project → Build Target`（F7），或 `UV4.exe -b Project.uvprojx -o build.log`；产物在 `project/MDK(V5)/Objects/`（`Project.axf`、`Project.hex`）
 - 烧录：`Flash → Download`（F8，CMSIS-DAP / ST-Link），或用 `Project.hex` 经 STM32CubeProgrammer 烧录
 

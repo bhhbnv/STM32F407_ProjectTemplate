@@ -1,7 +1,7 @@
 # STM32F407 FreeRTOS + LVGL 综合项目详解
 
 > 分析对象：`C:\Users\PaleYonder\Desktop\FreeRTOS_LVGL_v11.3.0\STM32F407_ProjectTemplate`（12-17 前原名 `FreeRTOS &LVGL_project 升级V11.3.0`）
-> 初稿：2026-12-13；最后更新：**2026-12-21（下行继电器指令同步屏幕开关）**
+> 初稿：2026-12-13；最后更新：**2026-12-27（芯片型号确认为 STM32F407VGT6，工程配置统一 VGTx / 1 MB）**
 > 文档定位：当前实现的说明书；按会话的变更时间线见同目录《FreeRTOS_LVGL_project_全过程记录.md》
 
 ---
@@ -31,7 +31,7 @@
 
 ## 一、项目概述
 
-这是一个面向 **STM32F407VETx** 的嵌入式综合项目，基于 **STM32F4xx 标准外设库（StdPeriph）**，在 **FreeRTOS V11.3.0** 上运行 **LVGL 8.2.0**，驱动一块 240×320 SPI 触摸屏。
+这是一个面向 **STM32F407VGT6** 的嵌入式综合项目，基于 **STM32F4xx 标准外设库（StdPeriph）**，在 **FreeRTOS V11.3.0** 上运行 **LVGL 8.2.0**，驱动一块 240×320 SPI 触摸屏。
 
 系统功能：
 
@@ -49,7 +49,7 @@
 
 | 项目 | 内容 |
 | --- | --- |
-| 主控芯片 | STM32F407VETx（Cortex-M4F，512 KB Flash / 128 KB SRAM，100 引脚） |
+| 主控芯片 | STM32F407VGT6（Cortex-M4F，1 MB Flash / 128 KB SRAM，100 引脚） |
 | 工程模板 | `STM32F407_ProjectTemplate` |
 | 开发环境 | Keil MDK-ARM Plus 5.43，ARMCC V5.06 update 7（AC5）；VS Code + EIDE 亦可 |
 | 构建系统 | Keil `Project.uvprojx`；EIDE 配置 `.eide/eide.yml` |
@@ -128,7 +128,7 @@ FreeRTOS_LVGL_v11.3.0/
 
 | 层次 | 组件 | 版本 / 配置 |
 |---|---|---|
-| 硬件 | STM32F407VETx | Cortex-M4F，168 MHz 最大主频 |
+| 硬件 | STM32F407VGT6 | Cortex-M4F，168 MHz 最大主频 |
 | 启动 | `startup_stm32f40xx.s` | ARM 汇编启动文件 |
 | 固件库 | STM32F4xx StdPeriph | 编译宏 `USE_STDPERIPH_DRIVER, STM32F40_41xxx, NDEBUG` |
 | RTOS | FreeRTOS | **V11.3.0**，`heap_4`，tick 1000 Hz，最大优先级 5 |
@@ -155,7 +155,7 @@ FreeRTOS_LVGL_v11.3.0/
 │  中间件 / 系统层                                             │
 │  FreeRTOS V11.3.0   LVGL 8.2.0   StdPeriph   CMSIS           │
 ├──────────────────────────────────────────────────────────────┤
-│  硬件层 STM32F407VETx + 外设模块                              │
+│  硬件层 STM32F407VGT6 + 外设模块                              │
 └──────────────────────────────────────────────────────────────┘
 ```
 
@@ -578,8 +578,8 @@ static uint8_t ui_set_label(lv_obj_t *label, const char *text)
 |---|---|
 | 工程文件 | `project/MDK(V5)/Project.uvprojx` |
 | Target 名称 | `LVGL` |
-| Device | `STM32F407VETx` |
-| CPU | Cortex-M4，FPU2，IROM 0x08000000/512 KB，IRAM 0x20000000/128 KB |
+| Device | `STM32F407VGTx` |
+| CPU | Cortex-M4，FPU2，IROM 0x08000000/1024 KB，IRAM 0x20000000/128 KB |
 | 编译宏 | `USE_STDPERIPH_DRIVER, STM32F40_41xxx, NDEBUG` |
 | 优化 / 标准 | -O3，C99；Misc Controls 含 `--no_multibyte_chars` |
 | 输出 | `Objects/Project.axf`、`Objects/Project.hex` |
@@ -597,7 +597,7 @@ Program Size: Code=177668  RO-data=138736  RW-data=832  ZI-data=95048
 
 | 区域 | 占用 | 容量 |
 |---|---|---|
-| Flash（Code + RO） | ≈ 308.9 KB | 512 KB |
+| Flash（Code + RO + RW 初值） | ≈ 309.4 KB | 1024 KB（30.2%） |
 | RAM（RW + ZI） | ≈ 93.6 KB | 128 KB |
 
 ### 14.3 构建产物
@@ -690,7 +690,7 @@ Program Size: Code=177668  RO-data=138736  RW-data=832  ZI-data=95048
 
 ### 16.1 打开工程
 
-Keil MDK 5.43 打开 `project/MDK(V5)/Project.uvprojx`，Target=`LVGL`，Device=`STM32F407VETx`。
+Keil MDK 5.43 打开 `project/MDK(V5)/Project.uvprojx`，Target=`LVGL`，Device=`STM32F407VGTx`。
 
 ### 16.2 编译（Keil）
 

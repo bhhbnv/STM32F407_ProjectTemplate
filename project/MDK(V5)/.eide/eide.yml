@@ -331,7 +331,7 @@ targets:
         - STM32F40_41xxx
         - NDEBUG
         - STM32F407xx
-        - __CC_ARM   # 给 VS Code IntelliSense 用（CMSIS 头按 __CC_ARM 分支）；armcc 自身已预定义，-D 不告警
+        - __CC_ARM
       incList:
         - .
         - ../../board

@@ -1,6 +1,6 @@
 # FreeRTOS & LVGL_project 升级V11.3.0 —— 项目全过程记录
 
-> 最后更新：2026-12-21（下行继电器指令同步屏幕开关）
+> 最后更新：2026-12-27（芯片型号确认为 STM32F407VGT6，工程配置统一 VGTx / 1 MB）
 > 项目路径：`C:\Users\PaleYonder\Desktop\FreeRTOS_LVGL_v11.3.0`（12-17 由原名 `FreeRTOS &LVGL_project 升级V11.3.0` 改名）
 > 文档定位：按会话记录变更时间线（结论为主）；当前实现细节见同目录《STM32F407_FreeRTOS_LVGL项目详解.md》
 > 说明：文中时间均为北京时间（UTC+8）
@@ -32,7 +32,7 @@
 | 项目 | 内容 |
 | --- | --- |
 | 项目名称 | FreeRTOS &LVGL_project 升级V11.3.0（工程模板目录 `STM32F407_ProjectTemplate`） |
-| 主控 | STM32F407VETx（Cortex-M4F，512 KB Flash / 128 KB SRAM） |
+| 主控 | STM32F407VGT6（Cortex-M4F，1 MB Flash / 128 KB SRAM） |
 | 实时内核 | FreeRTOS V11.3.0（抢占式调度，heap_4，总堆 20 KB，tick 1000 Hz）——文件夹名中的“V11.3.0”指内核版本 |
 | GUI | LVGL 8.2.0，16 位色，240×320 SPI 触摸屏，UI 由 NXP GUI Guider 生成 |
 | 固件库 | STM32F4xx 标准外设库（StdPeriph），非 HAL |
@@ -88,6 +88,7 @@ FreeRTOS_LVGL_v11.3.0/
 | 12-19 晚 | 另一会话 | ESP32 侧网关迁移到 ESP-IDF v5.3.6，上机烧录 COM5 验证；Arduino 工程删除 | 见 ESP32 目录两份 md |
 | 12-20 | 会话十 | 代码审计整改：清理冗余/死代码、合并重复逻辑、注释规范化、光照文件移出构建；两份 md 精简同步；同日 UI 缺字修复 + FPS 窗挪位 + ESP32 模式开关（0x05 帧） | Keil 与 EIDE 均 0 Error / 0 Warning |
 | 12-21 | 会话十一 | 采纳审计 P2：0x05 发出后 1s 确认窗口内忽略与请求不符的旧 0x84 mode（防切模式瞬间闪回）；按用户指示升级为代码：0x05 1s 超时重发（最多 3 次）+ 模式标签即时反馈 + 失败回写 | EIDE 0 Error / 0 Warning |
+| 12-27 | 芯片型号确认 | 确认实板为 STM32F407VGT6；uvprojx / uvoptx / eide.yml 与三份文档统一为 VGTx / 1 MB（只改器件/容量配置，不动源码） | EIDE 全量重建 0 Error / 0 Warning；尺寸不变 |
 
 ---
 
@@ -109,7 +110,7 @@ FreeRTOS_LVGL_v11.3.0/
 
 **结果**：0 Error(s) / 0 Warning(s)，Code=174984 RO-data=166044 RW-data=768 ZI-data=92336。
 
-**当时遗留**：uvprojx 芯片为 STM32F407VETx（512K），`eide.yml` 为 STM32F407VGTx（1M），两者不一致，待看丝印确认（未改）。
+**当时遗留**：uvprojx 芯片为 STM32F407VETx（512K），`eide.yml` 为 STM32F407VGTx（1M），两者不一致，待看丝印确认（未改）。→ **12-27 已确认实板为 STM32F407VGT6（1 MB Flash），uvprojx / uvoptx / eide.yml / 文档已统一为 VGTx / 1 MB，见 12.10。**
 
 ---
 
@@ -369,6 +370,21 @@ FreeRTOS_LVGL_v11.3.0/
 - 覆盖范围：云端 0x81 on/off/toggle、ch=0 全开/全关、duration_ms 到点自动 Off、屏幕触摸本身——全部以继电器实际状态为准；继电器5 没有屏幕控件不参与同步。
 - EIDE 增量构建 0 Error / 0 Warning：Code=177872 RO=138732 RW=832 ZI=95048（未上机）。
 
+### 12.10 芯片型号确认为 STM32F407VGT6，工程配置统一为 VGTx / 1 MB（12-27）
+
+用户确认实板芯片为 **STM32F407VGT6**（1 MB Flash / 128 KB SRAM + 64 KB CCM，100 引脚），解决 12-13 遗留的「uvprojx = VETx（512K）vs eide.yml = VGTx（1M）」不一致。只改器件/Flash 容量配置与文档，**不动任何源码、引脚、协议、UI 参数**，固件体积不变。
+
+| 文件 | 改动 |
+| --- | --- |
+| `project/MDK(V5)/Project.uvprojx` | `Device` VE→VG（`STM32F407VGTx`）；`Cpu` 的 IROM 0x00080000→0x00100000；`FlashDriverDll` 改为 `-FF0STM32F4xx_1024 -FL0100000 -FP0($$Device:STM32F407VGTx$CMSIS\Flash\STM32F4xx_1024.FLM)`；`RegisterFile` / `SFDFile` 的 `$$Device:` 改 VGTx；`OnChipMemories` 的 IROM 与 OCR_RVCT4 Size 0x80000→0x100000 |
+| `project/MDK(V5)/Project.uvoptx` | 调试/下载驱动登记项（CMSIS_AGDI、UL2CM3）的 Flash 算法 512→1024（`STM32F4xx_1024.FLM`、`-FL0100000`、`$$Device:STM32F407VGTx$`） |
+| `project/MDK(V5)/.eide/eide.yml` | `deviceName` 本就是 STM32F407VGTx；IROM 段 `size: 0x80000`→`0x100000` |
+| `build/LVGL/Project.sct`、`builder.params`（构建产物，不入库） | 链接脚本 IROM 区 0x00100000；`rom` 524288→1048576（EIDE 由 eide.yml 重新生成后一致） |
+| 三份文档 | README、项目详解、本记录：芯片型号 VETx→VGT6（Keil Device 写 `STM32F407VGTx`）、Flash 容量 512 KB→1 MB、占用表更新 |
+
+- EIDE 全量重建 0 Error / 0 Warning：Code=177872 RO-data=138732 RW-data=832 ZI-data=95048（与改前完全一致）。
+- Flash：ROM 316,824 B = 309.4 KB / 1024 KB（**30.2%**，HEX 范围 0x08000000–0x0804D597，未变）；RAM：95,880 B = 93.6 KB / 128 KB（73.2%）。
+
 ---
 
 ## 十三、关键结论与遗留问题
@@ -388,7 +404,7 @@ FreeRTOS_LVGL_v11.3.0/
 2. **DHT11 仍读不到**：看 UART1 每 2 s 的 `[DHT11] err=N raw=...`（err=2 查 DATA/PB12/供电；err=6 看 raw）。
 3. **土壤标定**：`SOIL_CAL_DRY/WET` 还是占位 4095/1500，需按 UART1 的 `SoilRaw` 实测填；未接土壤3 时 PC3 悬空读数漂移（可加通道掩码禁用，未做）。
 4. **GPS 无响应**：USART3 PB10/PB11，屏幕显示“状态: 模块无响应”，待查接线/模块。
-5. **芯片型号**：uvprojx = STM32F407VETx（512K），`eide.yml` = VGTx（1M），待确认丝印。
+5. **芯片型号**：已确认（12-27）实板为 STM32F407VGT6（1 MB Flash / 128 KB SRAM）；uvprojx、uvoptx、`eide.yml` 已统一为 STM32F407VGTx / 1 MB。当前 Flash 占用 309.4 KB / 1024 KB（30.2%），RAM 93.6 KB / 128 KB（73.2%）。
 6. **LCD 按键电平**：代码按高电平=按下、无上拉；待实测后统一。
 7. **光照传感器**：`BSP_light.c/.h`、`APP_light.h` 文件仍在但不编译、不初始化。
 8. ESP32 侧 `config.h` 的 WiFi / 云平台 / AI 密钥仍为占位。
@@ -414,6 +430,7 @@ FreeRTOS_LVGL_v11.3.0/
 | 12-21 | 审计 P2 模式确认窗口（EIDE） | 0 Error / 0 Warning | 177532 / 138736 / 828 / 95044 |
 | 12-21 | P2 代码化：0x05 重试 + 标签即时反馈（EIDE） | 0 Error / 0 Warning | 177668 / 138736 / 832 / 95048 |
 | 12-21 | 下行继电器指令同步屏幕开关（EIDE） | 0 Error / 0 Warning | 177872 / 138732 / 832 / 95048 |
+| 12-27 | 芯片统一为 STM32F407VGT6（VGTx / 1 MB，EIDE 全量重建） | 0 Error / 0 Warning | 177872 / 138732 / 832 / 95048 |
 
 ---
 
@@ -431,3 +448,4 @@ FreeRTOS_LVGL_v11.3.0/
 | ESP32 网关联动（STM32 侧帧协议） | 2026-12-19 | 会话 `8e60adec-429d-4b4f-87ac-d83a8a6caf5c` |
 | VS Code + EIDE 开发环境 | 2026-12-19 | 会话 `27cb0f9e-5379-4f3c-8f25-d24ca3683923` |
 | 代码审计整改 + 文档精简 | 2026-12-20 | 本会话 |
+| 芯片型号统一为 STM32F407VGT6 / 1 MB | 2026-12-27 | 本会话 |
