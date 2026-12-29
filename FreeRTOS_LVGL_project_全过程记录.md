@@ -89,7 +89,7 @@ FreeRTOS_LVGL_v11.3.0/
 | 12-20 | 会话十 | 代码审计整改：清理冗余/死代码、合并重复逻辑、注释规范化、光照文件移出构建；两份 md 精简同步；同日 UI 缺字修复 + FPS 窗挪位 + ESP32 模式开关（0x05 帧） | Keil 与 EIDE 均 0 Error / 0 Warning |
 | 12-21 | 会话十一 | 采纳审计 P2：0x05 发出后 1s 确认窗口内忽略与请求不符的旧 0x84 mode（防切模式瞬间闪回）；按用户指示升级为代码：0x05 1s 超时重发（最多 3 次）+ 模式标签即时反馈 + 失败回写 | EIDE 0 Error / 0 Warning |
 | 12-27 | 芯片型号确认 | 确认实板为 STM32F407VGT6；uvprojx / uvoptx / eide.yml 与三份文档统一为 VGTx / 1 MB（只改器件/容量配置，不动源码） | EIDE 全量重建 0 Error / 0 Warning；尺寸不变 |
-| 12-29 | 土壤探头换型 | 三路土壤湿度换成电容式土壤湿度传感器 v2.0（TELESKY MK011169）；更新 `BSP_SoilHumidity.h` 探头说明与标定默认值（3154/1577，占位） | EIDE 全量重建 0 Error / 0 Warning；尺寸不变 |
+| 12-29 | 土壤探头换型 | 三路土壤湿度换成电容式土壤湿度传感器 v2.0（TELESKY MK011169，三路统一 3.3V 供电）；更新 `BSP_SoilHumidity.h` 探头说明与标定默认值（2081/1041，占位） | EIDE 全量重建 0 Error / 0 Warning；尺寸不变 |
 
 ---
 
@@ -389,11 +389,12 @@ FreeRTOS_LVGL_v11.3.0/
 
 ### 12.11 土壤湿度探头换型：电容式 v2.0（TELESKY MK011169）（12-29）
 
-用户换用新土壤湿度探头：**TELESKY MK011169 电容式土壤湿度传感器 v2.0**（Capacitive Soil Moisture Sensor v2.0 / HW-390；说明书 `【telesky旗舰店】MK011169 土壤湿度传感器\产品说明书.doc`）。三路（PA1 / PC0 / PC3）全部换成该探头，接线与 ADC1+DMA 采样方式不变。
+用户换用新土壤湿度探头：**TELESKY MK011169 电容式土壤湿度传感器 v2.0**（Capacitive Soil Moisture Sensor v2.0 / HW-390；说明书 `【telesky旗舰店】MK011169 土壤湿度传感器\产品说明书.doc`）。三路（PA1 / PC0 / PC3）全部换成该探头，三路统一 **VCC=3.3V 供电**，接线与 ADC1+DMA 采样方式不变。
 
-- 探头参数：三线 GND / VCC / AOUT；VCC 3.3~5.5V（板载稳压）；AOUT 0~3.0V（STM32 12 位 ADC、3.3V 参考下 3.0V 约对应 raw 3723，不超引脚输入范围）；越湿输出越低（与原驱动方向一致）；插入深度不超过板上红色警戒线。
+- 探头参数：三线 GND / VCC / AOUT；模块支持 3.3~5.5V，本板统一 VCC=3.3V；AOUT 0~3.0V（STM32 12 位 ADC、3.3V 参考下 3.0V 约对应 raw 3723，不超引脚输入范围）；越湿输出越低（与原驱动方向一致）；插入深度不超过板上红色警戒线。
 - 标定（对应说明书「干湿度校准」）：看 UART1 每秒打印的 `SoilRaw:a,b,c`，探头放空气读数填 `SOIL_CAL_DRY_x`，浸入水中的读数填 `SOIL_CAL_WET_x`，改完重编译。
-- `BSP_SoilHumidity.h`：探头说明改为该型号；`SOIL_CAL_DRY_1~3` / `SOIL_CAL_WET_1~3` 默认值 4095/1500 → **3154/1577**。换算依据：手册示例 Air=520 / Water=260 是 Arduino 10 位、5V 参考的读数，换算到 STM32 12 位、3.3V 参考为 520/1023×5/3.3×4095≈3154、260/1023×5/3.3×4095≈1577。**仍是占位，需实测后替换。**
+- `BSP_SoilHumidity.h`：探头说明改为该型号；`SOIL_CAL_DRY_1~3` / `SOIL_CAL_WET_1~3` 默认值 4095/1500 → **2081/1041**。换算依据：手册示例 Air=520 / Water=260 是 Arduino 10 位、5V 供电下的读数；本板 VCC=3.3V 供电时输出幅度随电源等比缩小，按同比例换算到 12 位：520/1023×4095≈2081、260/1023×4095≈1041。（10:46 的 commit aa2680f 先按 5V 示例换算成 3154/1577；用户说明三路统一 3.3V 供电后改为 2081/1041。）**仍是占位，需实测后替换。**
+- 串口实测（COM4，115200，3.3V 供电）：`SoilRaw` 约 1480~1495 / 1320~1360 / 1200~1245（约 1.0~1.2V），三路都低于旧占位湿点 1577 → `GetPercent()` 截断成 100，这是屏上一直显示 100 的原因（不是 ADC 没初始化，`SOIL_Struct.Init()` 在 `APP_Init()` 里已调用、DMA 正常）。
 - `BSP_SoilHumidity.c`：只更新文件头注释的探头说明，代码逻辑/引脚/协议/UI 均未改。
 - EIDE `unify_builder --rebuild` 0 Error / 0 Warning：Code=177872 RO-data=138732 RW-data=832 ZI-data=95048（不变）。
 
@@ -414,7 +415,7 @@ FreeRTOS_LVGL_v11.3.0/
 
 1. **STM32↔ESP32 串口联调未做**：接线 STM32 PC12(TX)→ESP32 GPIO18(RX)、ESP32 GPIO17(TX)→STM32 PD2(RX)、共地，115200 8N1；ESP32 控制台 `status` 看 `stm32 link`；STM32 屏幕看 `ESP32: 连接正常`。
 2. **DHT11 仍读不到**：看 UART1 每 2 s 的 `[DHT11] err=N raw=...`（err=2 查 DATA/PB12/供电；err=6 看 raw）。
-3. **土壤标定**：12-29 三路全换电容式土壤湿度传感器 v2.0（MK011169）；`SOIL_CAL_DRY/WET` 默认 3154/1577 仍是按手册示例换算的占位，需按 UART1 的 `SoilRaw` 实测填（空气=DRY、浸水=WET）；未接土壤3 时 PC3 悬空读数漂移（可加通道掩码禁用，未做）。
+3. **土壤标定**：12-29 三路全换电容式土壤湿度传感器 v2.0（MK011169，统一 3.3V 供电）；`SOIL_CAL_DRY/WET` 默认 2081/1041 仍是按手册示例换算的占位，需按 UART1 的 `SoilRaw` 实测填（空气=DRY、浸水=WET；实测 raw 约 1489/1348/1230，比占位湿点低，屏上会显示 100）；未接土壤3 时 PC3 悬空读数漂移（可加通道掩码禁用，未做）。
 4. **GPS 无响应**：USART3 PB10/PB11，屏幕显示“状态: 模块无响应”，待查接线/模块。
 5. **芯片型号**：已确认（12-27）实板为 STM32F407VGT6（1 MB Flash / 128 KB SRAM）；uvprojx、uvoptx、`eide.yml` 已统一为 STM32F407VGTx / 1 MB。当前 Flash 占用 309.4 KB / 1024 KB（30.2%），RAM 93.6 KB / 128 KB（73.2%）。
 6. **LCD 按键电平**：代码按高电平=按下、无上拉；待实测后统一。

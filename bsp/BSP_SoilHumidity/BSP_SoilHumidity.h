@@ -32,7 +32,7 @@
 
 /* ================= 土壤湿度两点标定 =================
  * 当前探头（12-29 换）：电容式土壤湿度传感器 v2.0（TELESKY MK011169 / HW-390）
- *   三线接口 GND / VCC / AOUT；VCC 3.3~5.5V（板载稳压），AOUT 0~3.0V；
+ *   三线接口 GND / VCC / AOUT；模块支持 3.3~5.5V，本板三路统一 VCC=3.3V 供电；AOUT 0~3.0V；
  *   越湿输出越低（干点 ADC 大、湿点 ADC 小）；插入深度不要超过板上红色警戒线。
  *   板载 ADC 为 12 位、参考 3.3V：3.0V 约对应 raw 3723，不会超出引脚输入范围。
  *
@@ -42,15 +42,16 @@
  * 标定方法（说明书「干湿度校准」）：看 UART1(115200) 调试口每秒打印的 SoilRaw:a,b,c 原始值 —
  *   1) 探头放空气中             记下该通道数 → 填 SOIL_CAL_DRY_x
  *   2) 探头浸入水中（到标记深度） 记下该通道数 → 填 SOIL_CAL_WET_x
- * 下面是占位默认值：按手册示例 Air=520 / Water=260（Arduino 10 位、5V 参考）
- * 换算到 STM32 12 位、3.3V 参考（520/1023*5/3.3*4095≈3154，260/1023*5/3.3*4095≈1577），
+ * 下面是占位默认值：手册示例 Air=520 / Water=260 是 Arduino 10 位、5V 供电下的读数；
+ * 本板 VCC=3.3V 供电时输出幅度按电源比例缩小，按同比例换算到 12 位：
+ *   520/1023*4095≈2081，260/1023*4095≈1041。
  * 实际读数和供电/插入深度/土壤松紧有关，务必用 SoilRaw 实测后替换。
  */
-#define SOIL_CAL_DRY_1              3154u
-#define SOIL_CAL_WET_1              1577u
-#define SOIL_CAL_DRY_2              3154u
-#define SOIL_CAL_WET_2              1577u
-#define SOIL_CAL_DRY_3              3154u
-#define SOIL_CAL_WET_3              1577u
+#define SOIL_CAL_DRY_1              2081u
+#define SOIL_CAL_WET_1              1041u
+#define SOIL_CAL_DRY_2              2081u
+#define SOIL_CAL_WET_2              1041u
+#define SOIL_CAL_DRY_3              2081u
+#define SOIL_CAL_WET_3              1041u
 
 #endif /* _BSP_SOILHUMIDITY_H_ */
