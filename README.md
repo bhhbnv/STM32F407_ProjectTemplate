@@ -13,7 +13,7 @@
 
 ## 1. 功能概览
 
-1. **环境监测**：DHT11 温湿度（PB12）；3 路土壤湿度（ADC1 扫描 + DMA2_Stream0）；2 路人体红外 SR501（PC1/PC2）；光照传感器已停用。
+1. **环境监测**：DHT11 温湿度（PB12）；3 路土壤湿度（电容式 v2.0 / MK011169，ADC1 扫描 + DMA2_Stream0）；2 路人体红外 SR501（PC1/PC2）；光照传感器已停用。
 2. **执行输出**：5 路继电器（PD0/PD1/PD3/PD4/PD5，推挽输出、低电平触发、上电默认释放）；4 路 LED 与 4 个按键；LCD 按键可息屏 / 亮屏。
 3. **GPS 定位**：DX-GP22 GNSS 模块，NMEA 解析，屏幕显示北京时间（UTC+8）与四大系统卫星颗数。
 4. **ESP32 网关上联**：UART5 跑二进制帧协议（`0xAA 0x55 + ver + type + seq + len + JSON + CRC16/MODBUS`），上报传感器数据 / 心跳，接收 `0x81` 指令等下行帧。
@@ -28,7 +28,7 @@
 | 外设 | 端口 | 引脚 | 功能 / 模式 | 备注 |
 |---|---|---|---|---|
 | 人体红外 1/2（SR501） | GPIOC | PC1 / PC2 | 输入下拉 | 检测到人输出高电平 |
-| 土壤湿度 1 | GPIOA | PA1 | AN | ADC1_IN1 |
+| 土壤湿度 1 | GPIOA | PA1 | AN | ADC1_IN1（电容式 v2.0 / MK011169） |
 | 土壤湿度 2 | GPIOC | PC0 | AN | ADC1_IN10 |
 | 土壤湿度 3 | GPIOC | PC3 | AN | ADC1_IN13 |
 | 继电器 1~5 | GPIOD | PD0 / PD1 / PD3 / PD4 / PD5 | 推挽输出 | 低电平触发，上电默认高（不吸合） |
@@ -207,7 +207,7 @@ unify_builder.exe -p build\LVGL\builder.params --rebuild   # 全量约 8~19 秒
 ## 8. 已知说明与注意事项
 
 - **光照传感器已停用**：`bsp/BSP_light/`、`APP/APP_light.h` 文件保留，但不参与编译。
-- **土壤湿度标定**：两点线性标定 `(raw - dry) * 100 / (wet - dry)`，`SOIL_CAL_DRY_x` / `SOIL_CAL_WET_x` 默认 4095 / 1500 仍是占位值，需按 UART1 打印的 `SoilRaw` 实测填写；土壤3 未接时 PC3 悬空、读数漂移。
+- **土壤湿度标定**：12-29 三路探头全换为电容式土壤湿度传感器 v2.0（TELESKY MK011169，VCC 3.3~5.5V，AOUT 0~3.0V，越湿输出越低）；两点线性标定 `(raw - dry) * 100 / (wet - dry)`，`SOIL_CAL_DRY_x` / `SOIL_CAL_WET_x` 默认 3154 / 1577（按手册示例 520/260 换算到 12 位 3.3V）仍是占位值，需按 UART1 打印的 `SoilRaw` 实测填写；土壤3 未接时 PC3 悬空、读数漂移。
 - **LCD 按键电平**：代码按高电平按下判断，键值 5（PA0，息屏 / 亮屏）可用，其余待实测确认。
 - **GPS 模块**：当前无响应（屏幕显示「状态: 模块无响应」），待查接线 / 模块。
 - **遗留文件（不参与编译）**：`APP/APP_oled.h`、`APP/APP_ap3216c.h`、`APP/APP_exti_key.h`、`libraries/src/main.c`（GUI Guider PC 模拟器入口）、`Middlewares/LVGL/GUI_APP/demos/*`（官方 demo）。

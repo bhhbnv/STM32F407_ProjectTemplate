@@ -1,6 +1,6 @@
 # FreeRTOS & LVGL_project 升级V11.3.0 —— 项目全过程记录
 
-> 最后更新：2026-12-29（审计复核：eide.yml IROM 改回 0x100000 并重建验证；12-27 芯片型号确认为 STM32F407VGT6，工程配置统一 VGTx / 1 MB）
+> 最后更新：2026-12-29（土壤探头换为电容式 v2.0 MK011169、标定默认值更新；审计复核：eide.yml IROM 改回 0x100000 并重建验证；12-27 芯片型号确认为 STM32F407VGT6，工程配置统一 VGTx / 1 MB）
 > 项目路径：`D:\FreeRTOS_LVGL_v11.3.0`（2026-12-28 从桌面迁到 D 盘；12-17 由原名 `FreeRTOS &LVGL_project 升级V11.3.0` 改名）
 > 文档定位：按会话记录变更时间线（结论为主）；当前实现细节见同目录《STM32F407_FreeRTOS_LVGL项目详解.md》
 > 说明：文中时间均为北京时间（UTC+8）
@@ -38,7 +38,7 @@
 | 固件库 | STM32F4xx 标准外设库（StdPeriph），非 HAL |
 | 开发环境 | Keil MDK 5.43 + ARMCC V5.06 update 7 (build 960)（AC5）；VS Code + EIDE 扩展（cl.eide 3.27.2）也可构建 |
 | 工程文件 | `project/MDK(V5)/Project.uvprojx`；EIDE 配置 `project/MDK(V5)/.eide/eide.yml` |
-| 传感器 | DHT11 温湿度（单总线 PB12）；土壤湿度×3（PA1/PC0/PC3 → ADC1_IN1/IN10/IN13，DMA2_Stream0 循环）；人体红外 SR501×2（PC1/PC2）；光照传感器已停用 |
+| 传感器 | DHT11 温湿度（单总线 PB12）；土壤湿度×3（电容式土壤湿度传感器 v2.0 / TELESKY MK011169；PA1/PC0/PC3 → ADC1_IN1/IN10/IN13，DMA2_Stream0 循环）；人体红外 SR501×2（PC1/PC2）；光照传感器已停用 |
 | 执行器 | 继电器×5（PD0/PD1/PD3/PD4/PD5，推挽输出，低电平触发，上电先置高） |
 | 通信 | USART1 调试口（PA9/PA10，115200）、USART3 GPS（PB10/PB11，9600）、UART5 ESP32 网关（PC12/PD2，115200，二进制帧协议） |
 | 其他 | FT6336 触摸（软 I2C PD10/PE13 + PE2 INT）、SPI1 LCD、4 路 LED（PE4~PE7）、4 路实体按键 + 3 路 LCD 按键、背光 PWM（PB8/TIM4_CH3） |
@@ -89,6 +89,7 @@ FreeRTOS_LVGL_v11.3.0/
 | 12-20 | 会话十 | 代码审计整改：清理冗余/死代码、合并重复逻辑、注释规范化、光照文件移出构建；两份 md 精简同步；同日 UI 缺字修复 + FPS 窗挪位 + ESP32 模式开关（0x05 帧） | Keil 与 EIDE 均 0 Error / 0 Warning |
 | 12-21 | 会话十一 | 采纳审计 P2：0x05 发出后 1s 确认窗口内忽略与请求不符的旧 0x84 mode（防切模式瞬间闪回）；按用户指示升级为代码：0x05 1s 超时重发（最多 3 次）+ 模式标签即时反馈 + 失败回写 | EIDE 0 Error / 0 Warning |
 | 12-27 | 芯片型号确认 | 确认实板为 STM32F407VGT6；uvprojx / uvoptx / eide.yml 与三份文档统一为 VGTx / 1 MB（只改器件/容量配置，不动源码） | EIDE 全量重建 0 Error / 0 Warning；尺寸不变 |
+| 12-29 | 土壤探头换型 | 三路土壤湿度换成电容式土壤湿度传感器 v2.0（TELESKY MK011169）；更新 `BSP_SoilHumidity.h` 探头说明与标定默认值（3154/1577，占位） | EIDE 全量重建 0 Error / 0 Warning；尺寸不变 |
 
 ---
 
@@ -386,6 +387,16 @@ FreeRTOS_LVGL_v11.3.0/
 - Flash：ROM 316,824 B = 309.4 KB / 1024 KB（**30.2%**，HEX 范围 0x08000000–0x0804D597，未变）；RAM：95,880 B = 93.6 KB / 128 KB（73.2%）。
 - **12-29 审计复核**：12-27 的 `eide.yml` IROM 改动被 EIDE 插件回写覆盖（`size` 仍为 0x80000，同时插件还改写了 includeList 的 ARMCC 路径），`Project.sct` / `builder.params` 仍按 512 KB 生成 → EIDE 侧实际没切到 1 MB。12-29 已把 `eide.yml` IROM 重新改为 `0x100000`（`builder.params` `rom` 1048576、`Project.sct` 0x00100000）并 `unify_builder --rebuild`：0 Error / 0 Warning，Code=177872 RO=138732 RW=832 ZI=95048（不变），`LR_IROM1` 310.0 KB / 1024.0 KB、`ER_IROM1` 309.2 KB / 1024.0 KB、`RW_IRAM1` 93.6 KB / 128.0 KB。**改 eide.yml 后务必在 VS Code Reload Window，防止 EIDE 用旧缓存再次回写。**
 
+### 12.11 土壤湿度探头换型：电容式 v2.0（TELESKY MK011169）（12-29）
+
+用户换用新土壤湿度探头：**TELESKY MK011169 电容式土壤湿度传感器 v2.0**（Capacitive Soil Moisture Sensor v2.0 / HW-390；说明书 `【telesky旗舰店】MK011169 土壤湿度传感器\产品说明书.doc`）。三路（PA1 / PC0 / PC3）全部换成该探头，接线与 ADC1+DMA 采样方式不变。
+
+- 探头参数：三线 GND / VCC / AOUT；VCC 3.3~5.5V（板载稳压）；AOUT 0~3.0V（STM32 12 位 ADC、3.3V 参考下 3.0V 约对应 raw 3723，不超引脚输入范围）；越湿输出越低（与原驱动方向一致）；插入深度不超过板上红色警戒线。
+- 标定（对应说明书「干湿度校准」）：看 UART1 每秒打印的 `SoilRaw:a,b,c`，探头放空气读数填 `SOIL_CAL_DRY_x`，浸入水中的读数填 `SOIL_CAL_WET_x`，改完重编译。
+- `BSP_SoilHumidity.h`：探头说明改为该型号；`SOIL_CAL_DRY_1~3` / `SOIL_CAL_WET_1~3` 默认值 4095/1500 → **3154/1577**。换算依据：手册示例 Air=520 / Water=260 是 Arduino 10 位、5V 参考的读数，换算到 STM32 12 位、3.3V 参考为 520/1023×5/3.3×4095≈3154、260/1023×5/3.3×4095≈1577。**仍是占位，需实测后替换。**
+- `BSP_SoilHumidity.c`：只更新文件头注释的探头说明，代码逻辑/引脚/协议/UI 均未改。
+- EIDE `unify_builder --rebuild` 0 Error / 0 Warning：Code=177872 RO-data=138732 RW-data=832 ZI-data=95048（不变）。
+
 ---
 
 ## 十三、关键结论与遗留问题
@@ -403,7 +414,7 @@ FreeRTOS_LVGL_v11.3.0/
 
 1. **STM32↔ESP32 串口联调未做**：接线 STM32 PC12(TX)→ESP32 GPIO18(RX)、ESP32 GPIO17(TX)→STM32 PD2(RX)、共地，115200 8N1；ESP32 控制台 `status` 看 `stm32 link`；STM32 屏幕看 `ESP32: 连接正常`。
 2. **DHT11 仍读不到**：看 UART1 每 2 s 的 `[DHT11] err=N raw=...`（err=2 查 DATA/PB12/供电；err=6 看 raw）。
-3. **土壤标定**：`SOIL_CAL_DRY/WET` 还是占位 4095/1500，需按 UART1 的 `SoilRaw` 实测填；未接土壤3 时 PC3 悬空读数漂移（可加通道掩码禁用，未做）。
+3. **土壤标定**：12-29 三路全换电容式土壤湿度传感器 v2.0（MK011169）；`SOIL_CAL_DRY/WET` 默认 3154/1577 仍是按手册示例换算的占位，需按 UART1 的 `SoilRaw` 实测填（空气=DRY、浸水=WET）；未接土壤3 时 PC3 悬空读数漂移（可加通道掩码禁用，未做）。
 4. **GPS 无响应**：USART3 PB10/PB11，屏幕显示“状态: 模块无响应”，待查接线/模块。
 5. **芯片型号**：已确认（12-27）实板为 STM32F407VGT6（1 MB Flash / 128 KB SRAM）；uvprojx、uvoptx、`eide.yml` 已统一为 STM32F407VGTx / 1 MB。当前 Flash 占用 309.4 KB / 1024 KB（30.2%），RAM 93.6 KB / 128 KB（73.2%）。
 6. **LCD 按键电平**：代码按高电平=按下、无上拉；待实测后统一。
@@ -432,6 +443,7 @@ FreeRTOS_LVGL_v11.3.0/
 | 12-21 | P2 代码化：0x05 重试 + 标签即时反馈（EIDE） | 0 Error / 0 Warning | 177668 / 138736 / 832 / 95048 |
 | 12-21 | 下行继电器指令同步屏幕开关（EIDE） | 0 Error / 0 Warning | 177872 / 138732 / 832 / 95048 |
 | 12-27 | 芯片统一为 STM32F407VGT6（VGTx / 1 MB，EIDE 全量重建） | 0 Error / 0 Warning | 177872 / 138732 / 832 / 95048 |
+| 12-29 | 土壤探头换型（电容式 v2.0 MK011169，仅改标定默认值与注释，EIDE 全量重建） | 0 Error / 0 Warning | 177872 / 138732 / 832 / 95048 |
 
 ---
 
@@ -450,3 +462,4 @@ FreeRTOS_LVGL_v11.3.0/
 | VS Code + EIDE 开发环境 | 2026-12-19 | 会话 `27cb0f9e-5379-4f3c-8f25-d24ca3683923` |
 | 代码审计整改 + 文档精简 | 2026-12-20 | 本会话 |
 | 芯片型号统一为 STM32F407VGT6 / 1 MB | 2026-12-27 | 本会话 |
+| 土壤探头换型（电容式 v2.0 MK011169） | 2026-12-29 | 本会话 |

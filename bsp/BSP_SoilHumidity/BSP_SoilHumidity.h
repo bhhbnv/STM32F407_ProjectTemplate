@@ -31,20 +31,26 @@
 #define RCC_SOILHUMIDITY_DMA        RCC_AHB1Periph_DMA2
 
 /* ================= 土壤湿度两点标定 =================
+ * 当前探头（12-29 换）：电容式土壤湿度传感器 v2.0（TELESKY MK011169 / HW-390）
+ *   三线接口 GND / VCC / AOUT；VCC 3.3~5.5V（板载稳压），AOUT 0~3.0V；
+ *   越湿输出越低（干点 ADC 大、湿点 ADC 小）；插入深度不要超过板上红色警戒线。
+ *   板载 ADC 为 12 位、参考 3.3V：3.0V 约对应 raw 3723，不会超出引脚输入范围。
+ *
  * 每个通道用「干点」「湿点」两个 ADC 原始值做线性换算：
  *   raw == 干点 → 0% ；raw == 湿点 → 100% ；中间线性插值，超出范围截断。
- * 常见电阻式/电容式土壤探头都是越湿 ADC 读数越小（干点 > 湿点）；
- * 如果你的探头方向相反，把对应通道的干点/湿点两个数对调即可。
- * 标定方法：看 UART1(115200) 调试口每秒打印的 SoilRaw:a,b,c 原始值 —
- *   1) 探头放空气中  记下该通道数 → 填 SOIL_CAL_DRY_x
- *   2) 探头浸入水中  记下该通道数 → 填 SOIL_CAL_WET_x
- * 下面是占位默认值（按常见 12 位探头估），建议实测后替换。
+ * 若探头方向相反，把对应通道的干点/湿点两个数对调即可。
+ * 标定方法（说明书「干湿度校准」）：看 UART1(115200) 调试口每秒打印的 SoilRaw:a,b,c 原始值 —
+ *   1) 探头放空气中             记下该通道数 → 填 SOIL_CAL_DRY_x
+ *   2) 探头浸入水中（到标记深度） 记下该通道数 → 填 SOIL_CAL_WET_x
+ * 下面是占位默认值：按手册示例 Air=520 / Water=260（Arduino 10 位、5V 参考）
+ * 换算到 STM32 12 位、3.3V 参考（520/1023*5/3.3*4095≈3154，260/1023*5/3.3*4095≈1577），
+ * 实际读数和供电/插入深度/土壤松紧有关，务必用 SoilRaw 实测后替换。
  */
-#define SOIL_CAL_DRY_1              4095u
-#define SOIL_CAL_WET_1              1500u
-#define SOIL_CAL_DRY_2              4095u
-#define SOIL_CAL_WET_2              1500u
-#define SOIL_CAL_DRY_3              4095u
-#define SOIL_CAL_WET_3              1500u
+#define SOIL_CAL_DRY_1              3154u
+#define SOIL_CAL_WET_1              1577u
+#define SOIL_CAL_DRY_2              3154u
+#define SOIL_CAL_WET_2              1577u
+#define SOIL_CAL_DRY_3              3154u
+#define SOIL_CAL_WET_3              1577u
 
 #endif /* _BSP_SOILHUMIDITY_H_ */

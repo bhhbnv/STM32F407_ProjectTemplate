@@ -1,7 +1,7 @@
 # STM32F407 FreeRTOS + LVGL 综合项目详解
 
 > 分析对象：`D:\FreeRTOS_LVGL_v11.3.0\STM32F407_ProjectTemplate`（2026-12-28 从桌面迁到 D 盘；12-17 前原名 `FreeRTOS &LVGL_project 升级V11.3.0`）
-> 初稿：2026-12-13；最后更新：**2026-12-29（审计复核：eide.yml IROM 改回 0x100000 并重建验证；12-27 芯片型号确认为 STM32F407VGT6，工程配置统一 VGTx / 1 MB）**
+> 初稿：2026-12-13；最后更新：**2026-12-29（土壤探头换为电容式 v2.0 MK011169；审计复核：eide.yml IROM 改回 0x100000 并重建验证；12-27 芯片型号确认为 STM32F407VGT6，工程配置统一 VGTx / 1 MB）**
 > 文档定位：当前实现的说明书；按会话的变更时间线见同目录《FreeRTOS_LVGL_project_全过程记录.md》
 
 ---
@@ -58,7 +58,7 @@
 | GUI 框架 | LVGL 8.2.0，16 位色，UI 由 NXP GUI Guider 生成 |
 | 显示 | 240×320 SPI TFT（SPI1 + DMA2_Stream3），TIM4_CH3 PWM 调背光（PB8） |
 | 触摸 | FT6336 电容触摸，软件 I2C（PD10/PE13），INT=PE2 |
-| 传感器 | DHT11（单总线 PB12）；土壤湿度×3（PA1/PC0/PC3 → ADC1_IN1/IN10/IN13，DMA2_Stream0）；人体红外×2（PC1/PC2） |
+| 传感器 | DHT11（单总线 PB12）；土壤湿度×3（电容式 v2.0 / MK011169，PA1/PC0/PC3 → ADC1_IN1/IN10/IN13，DMA2_Stream0）；人体红外×2（PC1/PC2） |
 | 执行器 | 继电器×5（PD0/PD1/PD3/PD4/PD5，低电平触发） |
 | 通信 | USART1 调试（PA9/PA10）、UART5 ESP32 网关（PC12/PD2）、USART3 GPS（PB10/PB11） |
 | 当前编译状态 | 0 Error / 0 Warning |
@@ -418,7 +418,8 @@ static uint8_t ui_set_label(lv_obj_t *label, const char *text)
 - 3 路：PA1/ADC1_IN1、PC0/ADC1_IN10、PC3/ADC1_IN13，模拟输入。
 - 采样：ADC1 扫描（Rank: IN1→IN10→IN13）+ 连续转换 + DMA2_Stream0_Channel0 循环搬运，缓冲区 `Soil_ADC_Value[3]`。
 - 接口：`SOIL_Struct.GetPercent(ch)`（0~100%）、`SOIL_Struct.GetRaw(ch)`（原始值 0~4095），ch = 0/1/2。
-- 两点标定（12-17 晚）：`percent = (raw - dry) * 100 / (wet - dry)` 截断 0~100；`SOIL_CAL_DRY_1~3`、`SOIL_CAL_WET_1~3` 定义在 `BSP_SoilHumidity.h`，默认 4095/1500 是占位（常见探头越湿 ADC 越小；方向相反就对调）。
+- 探头（12-29 换）：**电容式土壤湿度传感器 v2.0（TELESKY MK011169 / HW-390）**，三线 GND/VCC/AOUT，VCC 3.3~5.5V（板载稳压），AOUT 0~3.0V（12 位 ADC、3.3V 参考下 3.0V 约对应 raw 3723），越湿输出越低；插入深度不超过板上红色警戒线。
+- 两点标定（12-17 晚）：`percent = (raw - dry) * 100 / (wet - dry)` 截断 0~100；`SOIL_CAL_DRY_1~3`、`SOIL_CAL_WET_1~3` 定义在 `BSP_SoilHumidity.h`，12-29 起默认 3154/1577 是占位（按手册示例 Air=520 / Water=260（Arduino 10 位、5V）换算到 12 位、3.3V；方向相反就对调）。
 - 标定方法：看 UART1 每秒的 `SoilRaw:a,b,c`，空气读数填 DRY、浸水读数填 WET，重新编译。
 - 土壤3 未接传感器时 PC3 悬空会漂移；可后续加通道掩码禁用（未做）。
 
@@ -638,7 +639,8 @@ Program Size: Code=177668  RO-data=138736  RW-data=832  ZI-data=95048
 
 ### 15.5 土壤湿度标定
 
-- 两点线性标定 `(raw - dry) * 100 / (wet - dry)`；`SOIL_CAL_DRY_x` / `SOIL_CAL_WET_x` 默认 4095/1500 仍是占位值，需按 `SoilRaw` 实测填。
+- 探头（12-29 换）：电容式土壤湿度传感器 v2.0（TELESKY MK011169 / HW-390），VCC 3.3~5.5V，AOUT 0~3.0V，越湿输出越低。
+- 两点线性标定 `(raw - dry) * 100 / (wet - dry)`；`SOIL_CAL_DRY_x` / `SOIL_CAL_WET_x` 默认 3154/1577（按手册示例 520/260 换算到 12 位 3.3V）仍是占位值，需按 `SoilRaw` 实测填。
 - 土壤3 未接时 PC3 悬空，读数漂移。
 
 ### 15.6 WiFi 协议（已解决）
