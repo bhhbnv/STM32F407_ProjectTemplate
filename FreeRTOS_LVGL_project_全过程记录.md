@@ -1,7 +1,7 @@
 # FreeRTOS & LVGL_project 升级V11.3.0 —— 项目全过程记录
 
-> 最后更新：2026-12-27（芯片型号确认为 STM32F407VGT6，工程配置统一 VGTx / 1 MB）
-> 项目路径：`C:\Users\PaleYonder\Desktop\FreeRTOS_LVGL_v11.3.0`（12-17 由原名 `FreeRTOS &LVGL_project 升级V11.3.0` 改名）
+> 最后更新：2026-12-29（审计复核：eide.yml IROM 改回 0x100000 并重建验证；12-27 芯片型号确认为 STM32F407VGT6，工程配置统一 VGTx / 1 MB）
+> 项目路径：`D:\FreeRTOS_LVGL_v11.3.0`（2026-12-28 从桌面迁到 D 盘；12-17 由原名 `FreeRTOS &LVGL_project 升级V11.3.0` 改名）
 > 文档定位：按会话记录变更时间线（结论为主）；当前实现细节见同目录《STM32F407_FreeRTOS_LVGL项目详解.md》
 > 说明：文中时间均为北京时间（UTC+8）
 
@@ -378,12 +378,13 @@ FreeRTOS_LVGL_v11.3.0/
 | --- | --- |
 | `project/MDK(V5)/Project.uvprojx` | `Device` VE→VG（`STM32F407VGTx`）；`Cpu` 的 IROM 0x00080000→0x00100000；`FlashDriverDll` 改为 `-FF0STM32F4xx_1024 -FL0100000 -FP0($$Device:STM32F407VGTx$CMSIS\Flash\STM32F4xx_1024.FLM)`；`RegisterFile` / `SFDFile` 的 `$$Device:` 改 VGTx；`OnChipMemories` 的 IROM 与 OCR_RVCT4 Size 0x80000→0x100000 |
 | `project/MDK(V5)/Project.uvoptx` | 调试/下载驱动登记项（CMSIS_AGDI、UL2CM3）的 Flash 算法 512→1024（`STM32F4xx_1024.FLM`、`-FL0100000`、`$$Device:STM32F407VGTx$`） |
-| `project/MDK(V5)/.eide/eide.yml` | `deviceName` 本就是 STM32F407VGTx；IROM 段 `size: 0x80000`→`0x100000` |
-| `build/LVGL/Project.sct`、`builder.params`（构建产物，不入库） | 链接脚本 IROM 区 0x00100000；`rom` 524288→1048576（EIDE 由 eide.yml 重新生成后一致） |
+| `project/MDK(V5)/.eide/eide.yml` | `deviceName` 本就是 STM32F407VGTx；IROM 段 `size: 0x80000`→`0x100000`（**12-27 这处改动被 EIDE 插件回写覆盖回 0x80000、未进 commit；12-29 审计重新改为 0x100000 并重建验证**） |
+| `build/LVGL/Project.sct`、`builder.params`（构建产物，不入库） | 链接脚本 IROM 区 0x00100000；`rom` 524288→1048576（12-27 构建时实际仍是 0x80000 / 524288；12-29 改回 1 MB 后重建，见下） |
 | 三份文档 | README、项目详解、本记录：芯片型号 VETx→VGT6（Keil Device 写 `STM32F407VGTx`）、Flash 容量 512 KB→1 MB、占用表更新 |
 
 - EIDE 全量重建 0 Error / 0 Warning：Code=177872 RO-data=138732 RW-data=832 ZI-data=95048（与改前完全一致）。
 - Flash：ROM 316,824 B = 309.4 KB / 1024 KB（**30.2%**，HEX 范围 0x08000000–0x0804D597，未变）；RAM：95,880 B = 93.6 KB / 128 KB（73.2%）。
+- **12-29 审计复核**：12-27 的 `eide.yml` IROM 改动被 EIDE 插件回写覆盖（`size` 仍为 0x80000，同时插件还改写了 includeList 的 ARMCC 路径），`Project.sct` / `builder.params` 仍按 512 KB 生成 → EIDE 侧实际没切到 1 MB。12-29 已把 `eide.yml` IROM 重新改为 `0x100000`（`builder.params` `rom` 1048576、`Project.sct` 0x00100000）并 `unify_builder --rebuild`：0 Error / 0 Warning，Code=177872 RO=138732 RW=832 ZI=95048（不变），`LR_IROM1` 310.0 KB / 1024.0 KB、`ER_IROM1` 309.2 KB / 1024.0 KB、`RW_IRAM1` 93.6 KB / 128.0 KB。**改 eide.yml 后务必在 VS Code Reload Window，防止 EIDE 用旧缓存再次回写。**
 
 ---
 

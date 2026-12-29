@@ -1,7 +1,7 @@
 # STM32F407 FreeRTOS + LVGL 综合项目详解
 
-> 分析对象：`C:\Users\PaleYonder\Desktop\FreeRTOS_LVGL_v11.3.0\STM32F407_ProjectTemplate`（12-17 前原名 `FreeRTOS &LVGL_project 升级V11.3.0`）
-> 初稿：2026-12-13；最后更新：**2026-12-27（芯片型号确认为 STM32F407VGT6，工程配置统一 VGTx / 1 MB）**
+> 分析对象：`D:\FreeRTOS_LVGL_v11.3.0\STM32F407_ProjectTemplate`（2026-12-28 从桌面迁到 D 盘；12-17 前原名 `FreeRTOS &LVGL_project 升级V11.3.0`）
+> 初稿：2026-12-13；最后更新：**2026-12-29（审计复核：eide.yml IROM 改回 0x100000 并重建验证；12-27 芯片型号确认为 STM32F407VGT6，工程配置统一 VGTx / 1 MB）**
 > 文档定位：当前实现的说明书；按会话的变更时间线见同目录《FreeRTOS_LVGL_project_全过程记录.md》
 
 ---
