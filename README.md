@@ -207,7 +207,7 @@ unify_builder.exe -p build\LVGL\builder.params --rebuild   # 全量约 8~19 秒
 ## 8. 已知说明与注意事项
 
 - **光照传感器已停用**：`bsp/BSP_light/`、`APP/APP_light.h` 文件保留，但不参与编译。
-- **土壤湿度标定**：12-29 三路探头全换为电容式土壤湿度传感器 v2.0（TELESKY MK011169，三路统一 VCC=3.3V 供电，AOUT 0~3.0V，越湿输出越低）；两点线性标定 `(raw - dry) * 100 / (wet - dry)`，`SOIL_CAL_DRY_x` / `SOIL_CAL_WET_x` 默认 2081 / 1041（手册示例 520/260 从 5V 供电换算到 3.3V 供电的 12 位值）仍是占位值，需按 UART1 打印的 `SoilRaw` 实测填写；土壤3 未接时 PC3 悬空、读数漂移。
+- **土壤湿度标定**：12-29 三路探头全换为电容式土壤湿度传感器 v2.0（TELESKY MK011169，本板除继电器外所有传感器统一 VCC=3.3V 供电，AOUT 0~3.0V，越湿输出越低）；两点线性标定 `(raw - dry) * 100 / (wet - dry)`，`SOIL_CAL_DRY_x` / `SOIL_CAL_WET_x` 默认 2081 / 1041（手册示例 520/260 从 5V 供电换算到 3.3V 供电的 12 位值）仍是占位值，需按 UART1 打印的 `SoilRaw` 实测填写；土壤3 未接时 PC3 悬空、读数漂移。
 - **LCD 按键电平**：代码按高电平按下判断，键值 5（PA0，息屏 / 亮屏）可用，其余待实测确认。
 - **GPS 模块**：当前无响应（屏幕显示「状态: 模块无响应」），待查接线 / 模块。
 - **遗留文件（不参与编译）**：`APP/APP_oled.h`、`APP/APP_ap3216c.h`、`APP/APP_exti_key.h`、`libraries/src/main.c`（GUI Guider PC 模拟器入口）、`Middlewares/LVGL/GUI_APP/demos/*`（官方 demo）。

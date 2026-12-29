@@ -418,7 +418,7 @@ static uint8_t ui_set_label(lv_obj_t *label, const char *text)
 - 3 路：PA1/ADC1_IN1、PC0/ADC1_IN10、PC3/ADC1_IN13，模拟输入。
 - 采样：ADC1 扫描（Rank: IN1→IN10→IN13）+ 连续转换 + DMA2_Stream0_Channel0 循环搬运，缓冲区 `Soil_ADC_Value[3]`。
 - 接口：`SOIL_Struct.GetPercent(ch)`（0~100%）、`SOIL_Struct.GetRaw(ch)`（原始值 0~4095），ch = 0/1/2。
-- 探头（12-29 换）：**电容式土壤湿度传感器 v2.0（TELESKY MK011169 / HW-390）**，三线 GND/VCC/AOUT，三路统一 **VCC=3.3V 供电**（模块支持 3.3~5.5V），AOUT 0~3.0V（12 位 ADC、3.3V 参考下 3.0V 约对应 raw 3723），越湿输出越低；插入深度不超过板上红色警戒线。
+- 探头（12-29 换）：**电容式土壤湿度传感器 v2.0（TELESKY MK011169 / HW-390）**，三线 GND/VCC/AOUT，**本板除继电器外所有传感器统一 VCC=3.3V 供电**（与 ADC 参考 VDDA 同源，比例式测量；模块支持 3.3~5.5V），AOUT 0~3.0V（12 位 ADC、3.3V 参考下 3.0V 约对应 raw 3723），越湿输出越低；插入深度不超过板上红色警戒线。
 - 两点标定（12-17 晚）：`percent = (raw - dry) * 100 / (wet - dry)` 截断 0~100；`SOIL_CAL_DRY_1~3`、`SOIL_CAL_WET_1~3` 定义在 `BSP_SoilHumidity.h`，12-29 起默认 2081/1041 是占位（手册示例 Air=520 / Water=260 是 Arduino 10 位、5V 供电；3.3V 供电按电源比例换算到 12 位：520/1023×4095≈2081、260/1023×4095≈1041；方向相反就对调）。串口实测 3.3V 供电下 raw 约 1489/1348/1230，低于占位湿点，屏上会显示 100，需按实测重标。
 - 标定方法：看 UART1 每秒的 `SoilRaw:a,b,c`，空气读数填 DRY、浸水读数填 WET，重新编译。
 - 土壤3 未接传感器时 PC3 悬空会漂移；可后续加通道掩码禁用（未做）。

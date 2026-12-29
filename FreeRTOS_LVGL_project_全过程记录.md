@@ -389,7 +389,7 @@ FreeRTOS_LVGL_v11.3.0/
 
 ### 12.11 土壤湿度探头换型：电容式 v2.0（TELESKY MK011169）（12-29）
 
-用户换用新土壤湿度探头：**TELESKY MK011169 电容式土壤湿度传感器 v2.0**（Capacitive Soil Moisture Sensor v2.0 / HW-390；说明书 `【telesky旗舰店】MK011169 土壤湿度传感器\产品说明书.doc`）。三路（PA1 / PC0 / PC3）全部换成该探头，三路统一 **VCC=3.3V 供电**，接线与 ADC1+DMA 采样方式不变。
+用户换用新土壤湿度探头：**TELESKY MK011169 电容式土壤湿度传感器 v2.0**（Capacitive Soil Moisture Sensor v2.0 / HW-390；说明书 `【telesky旗舰店】MK011169 土壤湿度传感器\产品说明书.doc`）。三路（PA1 / PC0 / PC3）全部换成该探头，**本板除继电器外所有传感器统一 VCC=3.3V 供电**（与 ADC 参考 VDDA 同源，比例式测量），接线与 ADC1+DMA 采样方式不变。
 
 - 探头参数：三线 GND / VCC / AOUT；模块支持 3.3~5.5V，本板统一 VCC=3.3V；AOUT 0~3.0V（STM32 12 位 ADC、3.3V 参考下 3.0V 约对应 raw 3723，不超引脚输入范围）；越湿输出越低（与原驱动方向一致）；插入深度不超过板上红色警戒线。
 - 标定（对应说明书「干湿度校准」）：看 UART1 每秒打印的 `SoilRaw:a,b,c`，探头放空气读数填 `SOIL_CAL_DRY_x`，浸入水中的读数填 `SOIL_CAL_WET_x`，改完重编译。
